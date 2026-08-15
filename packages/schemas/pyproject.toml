@@ -1,0 +1,15 @@
+[project]
+name = "stock-schemas"
+version = "0.1.0"
+description = "Shared Pydantic schemas for stock_analyst"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["stock_schemas"]
