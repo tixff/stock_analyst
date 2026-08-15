@@ -103,6 +103,16 @@ def build_narrative_templates(
                 claim_ids=[getattr(c, "claim_id", "") for c in val[:1]],
             )
         )
+    if observation_code == "partial_assessment":
+        why_wait.insert(
+            0,
+            NarrativeBullet(
+                text=scrub_banned(
+                    "顾问评估尚未就绪：商业/护城河文档证据或估值完整性不足，当前仅为财务评估。"
+                ),
+                claim_ids=[],
+            ),
+        )
     if not why_wait:
         why_wait.append(
             NarrativeBullet(

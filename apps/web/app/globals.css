@@ -363,6 +363,126 @@ th {
   margin-bottom: 1rem;
 }
 
+.verdict-bar--partial {
+  border-color: rgba(180, 140, 60, 0.45);
+  background: rgba(180, 140, 60, 0.08);
+}
+
+.assessment-status {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+  background: var(--bg-elev);
+}
+
+.assessment-status--ready {
+  border-color: rgba(61, 154, 122, 0.45);
+  background: rgba(61, 154, 122, 0.08);
+}
+
+.assessment-status--partial {
+  border-color: rgba(180, 140, 60, 0.4);
+  background: rgba(180, 140, 60, 0.07);
+}
+
+.market-context-bar {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+  background: var(--bg-elev);
+}
+
+.market-context-bar--green {
+  border-color: rgba(61, 154, 122, 0.45);
+  background: rgba(61, 154, 122, 0.08);
+}
+
+.market-context-bar--yellow {
+  border-color: rgba(180, 140, 60, 0.45);
+  background: rgba(180, 140, 60, 0.08);
+}
+
+.market-context-bar--red {
+  border-color: rgba(180, 80, 70, 0.45);
+  background: rgba(180, 80, 70, 0.08);
+}
+
+.market-context-bar--insufficient {
+  border-color: var(--line);
+  opacity: 0.92;
+}
+
+.policy-risk-bar {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+  background: var(--bg-elev);
+}
+
+.policy-risk-bar--green {
+  border-color: rgba(61, 154, 122, 0.45);
+  background: rgba(61, 154, 122, 0.08);
+}
+
+.policy-risk-bar--yellow {
+  border-color: rgba(180, 140, 60, 0.45);
+  background: rgba(180, 140, 60, 0.08);
+}
+
+.policy-risk-bar--red {
+  border-color: rgba(180, 80, 70, 0.45);
+  background: rgba(180, 80, 70, 0.08);
+}
+
+.policy-risk-bar--unevaluated {
+  border-color: rgba(120, 120, 140, 0.4);
+  background: rgba(120, 120, 140, 0.08);
+}
+
+.policy-risk-bar a {
+  color: var(--accent);
+}
+
+.history-bar {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+  background: linear-gradient(135deg, rgba(90, 130, 180, 0.08), rgba(61, 154, 122, 0.05));
+}
+
+.history-bar a {
+  color: var(--accent);
+}
+
+.decision-bar {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+  background: linear-gradient(135deg, rgba(61, 154, 122, 0.1), rgba(90, 130, 180, 0.06));
+}
+
+.assessment-status__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.readiness-gaps {
+  margin: 0.55rem 0 0;
+  padding-left: 1.15rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.score-cell--muted .value {
+  opacity: 0.55;
+}
+
 .valuation-hero {
   background: linear-gradient(135deg, rgba(61, 154, 122, 0.12), rgba(90, 130, 180, 0.08));
   border: 1px solid var(--line);

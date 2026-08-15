@@ -53,10 +53,23 @@ def test_soft_moat_with_quotes_no_fabricated_share():
         _series("net_margin", [0.48, 0.49, 0.50, 0.50, 0.49]),
     ]
     m = compute_moat(metrics, document_chunks=chunks)
+    assert m.score is not None
+    assert m.subscores.get("economic_persistence") is not None
     assert any(c.claim_id == "moat.brand.doc" for c in m.claims)
     assert any(c.claim_id == "moat.scarce_assets.doc" for c in m.claims)
     assert any(c.claim_id == "moat.market_share.missing" for c in m.claims)
     assert find_market_share_quote(chunks_from_dicts(chunks)) is None
+
+
+def test_moat_financial_only_no_fabricated_moat_score():
+    metrics = [
+        _series("gross_margin", [0.90, 0.91, 0.915, 0.92, 0.91]),
+        _series("roe", [0.30, 0.31, 0.32, 0.33, 0.32]),
+    ]
+    m = compute_moat(metrics)
+    assert m.score is None
+    assert m.subscores.get("doc_evidence_count") == 0.0
+
 
 
 def test_business_insufficient_without_docs():

@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "sensitive_industry_codes": [
+    "education",
+    "platform",
+    "internet",
+    "real_estate",
+    "healthcare",
+    "gaming"
+  ],
+  "industry_assessed": {
+    "baijiu": true,
+    "appliance": true,
+    "insurance": true,
+    "education": true,
+    "platform": true,
+    "internet": true,
+    "real_estate": true,
+    "healthcare": true
+  },
+  "events": [
+    {
+      "id": "edu-shuangjian-2021",
+      "title": "义务教育阶段学科类校外培训监管（双减相关政策）",
+      "published_at": "2021-07-24",
+      "source_uri": "https://www.gov.cn/zhengce/2021-07/24/content_5627132.htm",
+      "source_type": "state_council",
+      "scope": "industry",
+      "scope_keys": ["education"],
+      "severity": "critical",
+      "direction": "negative",
+      "status": "effective",
+      "summary": "学科类培训严格限制，教育培训商业模式与估值逻辑重定价。",
+      "expires_at": null
+    },
+    {
+      "id": "platform-antitrust-2021",
+      "title": "平台经济领域反垄断指南",
+      "published_at": "2021-02-07",
+      "source_uri": "https://www.gov.cn/xinwen/2021-02/07/content_5585757.htm",
+      "source_type": "anti_monopoly",
+      "scope": "industry",
+      "scope_keys": ["platform", "internet"],
+      "severity": "high",
+      "direction": "negative",
+      "status": "effective",
+      "summary": "平台经营者竞争行为监管强化，影响扩张与变现假设。",
+      "expires_at": null
+    },
+    {
+      "id": "realty-financing-rules",
+      "title": "房地产企业融资与预售资金监管相关政策（摘要入口）",
+      "published_at": "2020-08-20",
+      "source_uri": "https://www.gov.cn/xinwen/2020-08/23/content_5536780.htm",
+      "source_type": "regulator",
+      "scope": "industry",
+      "scope_keys": ["real_estate"],
+      "severity": "high",
+      "direction": "negative",
+      "status": "effective",
+      "summary": "融资与现金流约束上升，地产信用与增长假设需重估。",
+      "expires_at": null
+    },
+    {
+      "id": "baijiu-label-gb",
+      "title": "白酒产品质量相关国家标准与标识规范（公开信息入口）",
+      "published_at": "2022-06-01",
+      "source_uri": "https://www.gov.cn/zhengce/zhengceku/",
+      "source_type": "standards",
+      "scope": "industry",
+      "scope_keys": ["baijiu"],
+      "severity": "low",
+      "direction": "uncertain",
+      "status": "effective",
+      "summary": "标识与质量规范持续完善；默认不构成高严重度负面冲击。",
+      "expires_at": null
+    },
+    {
+      "id": "baijiu-tax-rumor-watch",
+      "title": "白酒消费税调整传闻（仅观察，非正式文件）",
+      "published_at": "2024-01-01",
+      "source_uri": "https://www.gov.cn/",
+      "source_type": "watch",
+      "scope": "industry",
+      "scope_keys": ["baijiu"],
+      "severity": "medium",
+      "direction": "negative",
+      "status": "draft_rumor",
+      "summary": "市场传闻级信息：只进观察清单，不单独否决或点红灯。",
+      "expires_at": null
+    },
+    {
+      "id": "insurance-solvency",
+      "title": "保险公司偿付能力监管规则相关公开文件入口",
+      "published_at": "2021-01-24",
+      "source_uri": "https://www.cbirc.gov.cn/",
+      "source_type": "regulator",
+      "scope": "industry",
+      "scope_keys": ["insurance"],
+      "severity": "medium",
+      "direction": "uncertain",
+      "status": "effective",
+      "summary": "偿付能力与资本约束影响分红与扩张；方向视公司资本而定。",
+      "expires_at": null
+    }
+  ]
+}

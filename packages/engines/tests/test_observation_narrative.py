@@ -11,9 +11,11 @@ def test_wait_better_price():
         pe_percentile=80,
         risk_level="medium",
         veto=False,
+        advisor_ready=True,
     )
     assert v.verdict_code == "wait_better_price"
     assert "等待更好价格" in v.text
+    assert v.confidence == "medium"
 
 
 def test_watch_for_entry():
@@ -22,6 +24,7 @@ def test_watch_for_entry():
         safety_margin_base=0.20,
         pe_percentile=40,
         risk_level="low",
+        advisor_ready=True,
     )
     assert v.verdict_code == "watch_for_entry"
 
@@ -33,6 +36,7 @@ def test_avoid_on_veto():
         pe_percentile=10,
         risk_level="high",
         veto=True,
+        advisor_ready=True,
     )
     assert v.verdict_code == "avoid_until_cleared"
 
@@ -44,6 +48,7 @@ def test_data_insufficient():
         pe_percentile=None,
         risk_level=None,
         missing_critical=True,
+        advisor_ready=False,
     )
     assert v.verdict_code == "data_insufficient"
 
@@ -54,8 +59,20 @@ def test_deep_research():
         safety_margin_base=0.1,
         pe_percentile=20,
         risk_level="low",
+        advisor_ready=True,
     )
     assert v.verdict_code == "deep_research"
+
+
+def test_partial_assessment_blocks_wait_better_price():
+    v = map_observation(
+        quality_overall=90,
+        safety_margin_base=0.05,
+        pe_percentile=80,
+        risk_level="medium",
+        advisor_ready=False,
+    )
+    assert v.verdict_code == "partial_assessment"
 
 
 def test_narrative_binds_claims_and_scrubs():

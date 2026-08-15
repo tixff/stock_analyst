@@ -14,10 +14,14 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./data/stock_analyst.db"
     database_url_sync: str = "sqlite:///./data/stock_analyst.db"
     redis_url: str = "redis://localhost:6379/0"
-    engine_version: str = "0.7.0"
+    engine_version: str = "0.11.0"
     use_fixture_data: bool = False
     allow_fixture_fallback: bool = False
     inline_analysis_fallback: bool = True
+    # U2: when true, missing/insufficient market context blocks advisor_ready
+    require_market_context_for_advisor: bool = False
+    # U3: when true, unevaluated policy state on sensitive industries blocks advisor_ready
+    require_policy_state_for_advisor: bool = False
     # Comma-separated provider ids; unknown names skipped. tushare skipped if no token.
     financial_provider_chain: str = "akshare_sina,akshare_em,tushare"
     market_provider_chain: str = "akshare_em,akshare_hist,tushare"

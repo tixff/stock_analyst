@@ -7,14 +7,35 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from stock_engines.advisor_readiness import (
+    business_has_document_uri,
+    count_moat_doc_evidence,
+    evaluate_advisor_readiness,
+)
 from stock_engines.dcf import DCF_DEFAULT_V1, DcfEngine
 from stock_engines.dcf_bridge import compute_delta_nwc
-from stock_engines.falsifiers import build_falsifiers
+from stock_engines.decision import DecisionEngine, falsifier_verdict_suggestion
+from stock_engines.falsifiers import build_falsifiers, evaluate_falsifiers
 from stock_engines.financial import FinancialEngine, StatementYear
+from stock_engines.history import HistoryEngine
 from stock_engines.investment_score import InvestmentScoreEngine
-from stock_engines.observation import ObservationRulesEngine
+from stock_engines.market_context import MarketContextEngine
+from stock_engines.observation import (
+    ObservationRulesEngine,
+    apply_expected_return_revision,
+    apply_falsifier_revision,
+    apply_history_revision,
+    apply_market_context_revision,
+    apply_policy_risk_revision,
+)
 from stock_engines.peer_compare import PeerCompareEngine, PeerRow
-from stock_engines.quality_extra import BusinessEngine, GovernanceEngine, MoatEngine
+from stock_engines.policy_risk import PolicyRiskEngine
+from stock_engines.quality_extra import (
+    BusinessEngine,
+    CompetitionEngine,
+    GovernanceEngine,
+    MoatEngine,
+)
 from stock_engines.risk import RiskEngine
 from stock_engines.score import FinancialQualityScoreEngine
 from stock_engines.valuation import DEFAULT_ASSUMPTION_SET, ValuationEngine
@@ -22,7 +43,10 @@ from stock_engines.valuation import DEFAULT_ASSUMPTION_SET, ValuationEngine
 from app.config import get_settings
 from app.ingest.fixtures import normalize_symbol
 from app.ingest.documents import ensure_documents_for_symbol
+from app.ingest.history_analogy import load_analogy_cards
 from app.ingest.industry import lookup_industry, peers_for
+from app.ingest.market_context import load_market_context_bundle
+from app.ingest.policy_pack import load_policy_context
 from app.ingest.providers import detect_market, load_bundles
 from app.ingest.universe import lookup_symbol, search_universe
 from app.models import (
@@ -51,7 +75,11 @@ PIPELINE_STEPS = [
     "PeerResolve",
     "QualityExtra",
     "InvestmentScore",
+    "MarketContext",
+    "PolicyRisk",
+    "HistoryEngine",
     "ObservationRules",
+    "DecisionEngine",
     "Narrative",
     "EvidenceCommit",
     "MarkRun",
@@ -438,7 +466,7 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
         _step(steps, "PeerResolve", "running")
         _set_steps(run, steps)
         await session.commit()
-        peer_symbols = peers_for(symbol, limit=8)
+        peer_symbols = peers_for(symbol, limit=8, allow_live=True)
         peer_rows: list[PeerRow] = []
         peer_gm: list[float] = []
         peer_nm: list[float] = []
@@ -550,11 +578,16 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             veto=risk.veto,
             risk_level=risk.risk_level,
         )
+        competition = CompetitionEngine().compute(
+            peer_count=len(peer_result.rows),
+            self_ranks=peer_result.self_ranks,
+            industry=industry,
+        )
         _step(
             steps,
             "QualityExtra",
             "succeeded",
-            f"moat={moat.score} biz={business.score} gov={governance.score}",
+            f"moat={moat.score} biz={business.score} gov={governance.score} comp={competition.score}",
         )
 
         # Investment score
@@ -565,6 +598,7 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             business=business.score,
             moat=moat.score,
             governance=governance.score,
+            competition=competition.score,
             profitability=scores.profitability,
             growth=scores.growth,
             cashflow=scores.cashflow,
@@ -578,7 +612,120 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             f"overall={inv.overall} covered={inv.covered_weight}",
         )
 
-        # Observation
+        # U2: market context
+        _step(steps, "MarketContext", "running")
+        _set_steps(run, steps)
+        await session.commit()
+        mkt_ctx_raw = load_market_context_bundle(
+            use_fixture=settings.use_fixture_data,
+            allow_fixture_fallback=settings.allow_fixture_fallback,
+        )
+        mkt_ctx = MarketContextEngine().compute(
+            bond_yield_10y=mkt_ctx_raw.get("bond_yield_10y"),
+            bond_yield_history=mkt_ctx_raw.get("bond_yield_history") or [],
+            index_code=mkt_ctx_raw.get("index_code"),
+            index_name=mkt_ctx_raw.get("index_name"),
+            index_pe_ttm=mkt_ctx_raw.get("index_pe_ttm"),
+            index_pe_history=mkt_ctx_raw.get("index_pe_history") or [],
+            industry_pe_percentile=mkt_ctx_raw.get("industry_pe_percentile"),
+            stock_pe_percentile=val.pe_percentile,
+            provider=mkt_ctx_raw.get("provider"),
+            as_of=mkt_ctx_raw.get("as_of"),
+        )
+        market_context_ok = mkt_ctx.light != "insufficient"
+        if not market_context_ok:
+            degraded = True
+            _step(steps, "MarketContext", "degraded", mkt_ctx.confidence)
+        else:
+            _step(steps, "MarketContext", "succeeded", f"light={mkt_ctx.light}")
+
+        # U3: policy risk (curated pack)
+        _step(steps, "PolicyRisk", "running")
+        _set_steps(run, steps)
+        await session.commit()
+        policy_raw = load_policy_context(
+            symbol=symbol,
+            industry_code=industry_code,
+            industry=industry,
+        )
+        policy = PolicyRiskEngine().compute(
+            industry_code=policy_raw.get("industry_code"),
+            industry=policy_raw.get("industry"),
+            symbol=policy_raw.get("symbol"),
+            events=policy_raw.get("events") or [],
+            industry_assessed=bool(policy_raw.get("industry_assessed")),
+            sensitive_industry=bool(policy_raw.get("sensitive_industry")),
+        )
+        policy_state_ok = policy.light != "unevaluated"
+        if not policy_state_ok:
+            degraded = True
+            _step(steps, "PolicyRisk", "degraded", policy.light)
+        else:
+            _step(
+                steps,
+                "PolicyRisk",
+                "succeeded",
+                f"light={policy.light} events={len(policy.active_events)}",
+            )
+
+        # U4: history / cycle
+        _step(steps, "HistoryEngine", "running")
+        _set_steps(run, steps)
+        await session.commit()
+        profit_level = [
+            (int(st["fiscal_year"]), float(st["net_profit_parent"]))
+            for st in bundle.get("statements") or []
+            if st.get("fiscal_year") is not None and st.get("net_profit_parent") is not None
+        ]
+        hist = HistoryEngine().compute(
+            metrics,
+            profit_level_series=profit_level,
+            pe_history=market.get("pe_history") or [],
+            current_pe=market.get("pe_ttm"),
+            pe_percentile=val.pe_percentile,
+            bond_yield_history=mkt_ctx_raw.get("bond_yield_history") or [],
+            bond_yield_10y=mkt_ctx.bond_yield_10y,
+            analogies=load_analogy_cards(industry_code=industry_code),
+            industry_code=industry_code,
+        )
+        _step(
+            steps,
+            "HistoryEngine",
+            "succeeded",
+            f"phase={hist.cycle_phase} trap={hist.value_trap_flag}",
+        )
+
+        # U0: advisor readiness (before observation)
+        fiscal_years = sorted(
+            {
+                int(st["fiscal_year"])
+                for st in bundle.get("statements") or []
+                if st.get("fiscal_year") is not None
+            }
+        )
+        biz_subs = business.subscores or {}
+        six_q_hits = int(biz_subs.get("six_q_hits") or 0)
+        moat_doc_n = int((moat.subscores or {}).get("doc_evidence_count") or 0)
+        if moat_doc_n == 0:
+            moat_doc_n = count_moat_doc_evidence(moat.claims)
+        veto_flag = bool(risk.veto or (governance.score is not None and governance.score < 25))
+        readiness = evaluate_advisor_readiness(
+            fiscal_year_count=len(fiscal_years),
+            quality_overall=scores.overall,
+            valuation_confidence=val.confidence,
+            business_six_q_hits=six_q_hits,
+            business_has_doc_evidence=business_has_document_uri(business.claims),
+            moat_doc_evidence_count=moat_doc_n,
+            veto=veto_flag,
+            market_context_ok=market_context_ok,
+            require_market_context=settings.require_market_context_for_advisor,
+            policy_state_ok=policy_state_ok,
+            require_policy_state=settings.require_policy_state_for_advisor,
+        )
+        readiness_payload = readiness.to_dict()
+        inv_payload = inv.to_dict(advisor_ready=readiness.ready)
+
+        # Observation (+ U2 market + U3 policy revisions, downgrade only)
         _step(steps, "ObservationRules", "running")
         _set_steps(run, steps)
         await session.commit()
@@ -591,13 +738,33 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             safety_margin_base=val.safety_margin_base,
             pe_percentile=val.pe_percentile,
             risk_level=risk.risk_level,
-            veto=risk.veto or (governance.score is not None and governance.score < 25),
+            veto=veto_flag,
             missing_critical=missing_critical,
             financial_or_leverage_red=fin_red,
+            advisor_ready=readiness.ready,
+            readiness_gaps=readiness_payload.get("gaps") or [],
+            safety_margin_threshold=mkt_ctx.safety_margin_threshold,
         )
-        _step(steps, "ObservationRules", "succeeded", obs.verdict_code)
+        obs = apply_market_context_revision(
+            obs,
+            light=mkt_ctx.light,
+            rate_trend=mkt_ctx.rate_trend,
+            index_pe_percentile=mkt_ctx.index_pe_percentile,
+            advisor_ready=readiness.ready,
+        )
+        obs = apply_policy_risk_revision(
+            obs,
+            light=policy.light,
+            advisor_ready=readiness.ready,
+        )
+        obs = apply_history_revision(
+            obs,
+            earnings_down_unconfirmed=hist.earnings_down_unconfirmed,
+            value_trap_flag=hist.value_trap_flag,
+            advisor_ready=readiness.ready,
+        )
 
-        # Falsifiers snapshot for tracking
+        # Evaluate falsifiers on current snapshot (for decision + optional downgrade)
         by_m = {m.metric_id: m for m in metrics}
 
         def _metric_vals(mid: str) -> list[float]:
@@ -614,10 +781,86 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             ocf_to_ni=ocf_vals[-1] if ocf_vals else None,
             safety_margin_base=val.safety_margin_base,
             pe_percentile=val.pe_percentile,
-            veto=risk.veto,
+            veto=veto_flag,
             risk_level=risk.risk_level,
         )
         falsifiers_payload = [r.to_dict() for r in falsifier_rules]
+        falsifier_snap = {
+            "roe_last": roe_vals[-1] if roe_vals else None,
+            "roe_prev": roe_vals[-2] if len(roe_vals) >= 2 else None,
+            "ocf_to_ni": ocf_vals[-1] if ocf_vals else None,
+            "safety_margin_base": val.safety_margin_base,
+            "pe_percentile": val.pe_percentile,
+            "veto": veto_flag,
+            "risk_level": risk.risk_level,
+        }
+        fired_now = evaluate_falsifiers(falsifier_rules, falsifier_snap)
+        fired_payload = [
+            {
+                **f.to_dict(),
+                "verdict_suggestion": falsifier_verdict_suggestion(f.rule_id),
+            }
+            for f in fired_now
+        ]
+        fired_ids = [f.rule_id for f in fired_now]
+        obs = apply_falsifier_revision(
+            obs, fired_rule_ids=fired_ids, advisor_ready=readiness.ready
+        )
+        _step(
+            steps,
+            "ObservationRules",
+            "succeeded",
+            f"{obs.verdict_code} ready={readiness.ready} mkt={mkt_ctx.light} pol={policy.light} hist={hist.cycle_phase}",
+        )
+
+        # U5 decision: expected return + position cap (may further downgrade)
+        _step(steps, "DecisionEngine", "running")
+        _set_steps(run, steps)
+        await session.commit()
+        by_sc = {s.name: s for s in val.scenarios}
+        prelim = DecisionEngine().compute(
+            verdict_code=obs.verdict_code,
+            advisor_ready=readiness.ready,
+            price=val.price,
+            base_value=getattr(by_sc.get("base"), "value", None),
+            bear_value=getattr(by_sc.get("bear"), "value", None),
+            bull_value=getattr(by_sc.get("bull"), "value", None),
+            risk_free=mkt_ctx.bond_yield_10y,
+            market_light=mkt_ctx.light,
+            policy_light=policy.light,
+            risk_level=risk.risk_level,
+            safety_margin_base=val.safety_margin_base,
+            assumption_set_id=assumption_id,
+            dcf_assumption_set_id=dcf_assumption_id,
+            falsifiers_fired=fired_payload,
+        )
+        obs = apply_expected_return_revision(
+            obs,
+            meets_base_hurdle=prelim.meets_base_hurdle,
+            advisor_ready=readiness.ready,
+        )
+        decision = DecisionEngine().compute(
+            verdict_code=obs.verdict_code,
+            advisor_ready=readiness.ready,
+            price=val.price,
+            base_value=getattr(by_sc.get("base"), "value", None),
+            bear_value=getattr(by_sc.get("bear"), "value", None),
+            bull_value=getattr(by_sc.get("bull"), "value", None),
+            risk_free=mkt_ctx.bond_yield_10y,
+            market_light=mkt_ctx.light,
+            policy_light=policy.light,
+            risk_level=risk.risk_level,
+            safety_margin_base=val.safety_margin_base,
+            assumption_set_id=assumption_id,
+            dcf_assumption_set_id=dcf_assumption_id,
+            falsifiers_fired=fired_payload,
+        )
+        _step(
+            steps,
+            "DecisionEngine",
+            "succeeded",
+            f"cap={decision.position_cap_pct:.0%} hurdle={decision.meets_base_hurdle}",
+        )
 
         # Narrative (template; optional LLM)
         _step(steps, "Narrative", "running")
@@ -632,7 +875,14 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             "risk_level": risk.risk_level,
             "observation": obs.text,
             "moat": moat.score,
-            "investment_score": inv.overall,
+            "investment_score": inv_payload.get("overall"),
+            "advisor_ready": readiness.ready,
+            "assessment_layer": readiness.layer,
+            "market_light": mkt_ctx.light,
+            "policy_light": policy.light,
+            "cycle_phase": hist.cycle_phase,
+            "position_cap_pct": decision.position_cap_pct,
+            "meets_base_hurdle": decision.meets_base_hurdle,
         }
         all_src_claims = [
             *scores.claims,
@@ -643,7 +893,12 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             *moat.claims,
             *business.claims,
             *governance.claims,
+            *competition.claims,
+            *mkt_ctx.claims,
+            *policy.claims,
+            *hist.claims,
             *obs.claims,
+            *decision.claims,
         ]
         narrative = try_llm_narrative(
             settings=settings,
@@ -683,7 +938,12 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             *moat.claims,
             *business.claims,
             *governance.claims,
+            *competition.claims,
+            *mkt_ctx.claims,
+            *policy.claims,
+            *hist.claims,
             *obs.claims,
+            *decision.claims,
         ]:
             _commit_claim(
                 session,
@@ -763,7 +1023,18 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             "moat": _dim_payload(moat),
             "business": _dim_payload(business),
             "governance": _dim_payload(governance),
-            "investment_score": inv.to_dict(),
+            "competition": _dim_payload(competition),
+            "economic_persistence": (moat.subscores or {}).get("economic_persistence"),
+            "market_context": mkt_ctx.to_dict(),
+            "policy_risk": {
+                **policy.to_dict(),
+                "pack_version": policy_raw.get("pack_version"),
+            },
+            "history": hist.to_dict(),
+            "decision": decision.to_dict(),
+            "falsifiers_fired": fired_payload,
+            "investment_score": inv_payload,
+            "advisor_readiness": readiness_payload,
             "documents_meta": [
                 {
                     "id": d.get("id"),
@@ -784,6 +1055,8 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                 "text": obs.text,
                 "confidence": obs.confidence,
                 "reason_trace": obs.reason_trace,
+                "advisor_ready": readiness.ready,
+                "assessment_layer": readiness.layer,
             },
             "narrative": narrative_payload,
             "market": {

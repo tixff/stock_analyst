@@ -257,6 +257,14 @@ class DashboardView(BaseModel):
     status: AnalysisRunStatus
     observation_verdict: str = "—"
     observation_code: str | None = None
+    observation_confidence: str | None = None
+    advisor_ready: bool = False
+    assessment_layer: str = "financial"  # financial | advisor
+    readiness_gaps: list[dict[str, str]] = Field(default_factory=list)
+    market_context: dict[str, Any] | None = None
+    policy_risk: dict[str, Any] | None = None
+    history: dict[str, Any] | None = None
+    decision: dict[str, Any] | None = None
     quality_score: float | None = None
     quality_subscores: FinancialQualityScores
     valuation_score: float | None = None
@@ -279,7 +287,11 @@ class DashboardView(BaseModel):
     business_score: float | None = None
     moat_score: float | None = None
     governance_score: float | None = None
+    competition_score: float | None = None
+    economic_persistence: float | None = None
     investment_score: float | None = None
+    investment_score_raw: float | None = None
+    investment_display_suppressed: bool = False
     investment_covered_weight: float | None = None
     investment_uncovered: list[str] = Field(default_factory=list)
     industry: str | None = None
@@ -324,6 +336,9 @@ class DimScoreView(BaseModel):
 
 class InvestmentScoreView(BaseModel):
     overall: float | None = None
+    overall_raw: float | None = None
+    display_suppressed: bool = False
+    suppress_reason: str | None = None
     covered_weight: float = 0
     uncovered: list[str] = Field(default_factory=list)
     dimensions: list[dict[str, Any]] = Field(default_factory=list)
@@ -367,6 +382,8 @@ class QualityExtraPage(BaseModel):
     business: DimScoreView
     moat: DimScoreView
     governance: DimScoreView
+    competition: DimScoreView | None = None
+    economic_persistence: float | None = None
     investment_score: InvestmentScoreView
     documents: list["DocumentView"] = Field(default_factory=list)
     claims: list[ClaimView] = Field(default_factory=list)

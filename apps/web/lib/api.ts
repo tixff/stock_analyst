@@ -78,6 +78,11 @@ export type FinancialQualityPage = {
   disclaimer: string;
 };
 
+export type ReadinessGap = {
+  code: string;
+  message: string;
+};
+
 export type DashboardView = {
   symbol: string;
   name: string;
@@ -87,6 +92,91 @@ export type DashboardView = {
   status: string;
   observation_verdict: string;
   observation_code?: string | null;
+  observation_confidence?: string | null;
+  advisor_ready: boolean;
+  assessment_layer: string;
+  readiness_gaps: ReadinessGap[];
+  market_context?: {
+    light?: string;
+    confidence?: string;
+    bond_yield_10y?: number | null;
+    rate_trend?: string | null;
+    index_code?: string | null;
+    index_name?: string | null;
+    index_pe_ttm?: number | null;
+    index_pe_percentile?: number | null;
+    industry_pe_percentile?: number | null;
+    stock_vs_index_pe_gap?: number | null;
+    safety_margin_threshold?: number | null;
+    provider?: string | null;
+    as_of?: string | null;
+  } | null;
+  policy_risk?: {
+    light?: string;
+    confidence?: string;
+    industry_code?: string | null;
+    industry?: string | null;
+    assessed?: boolean;
+    active_events?: {
+      id?: string;
+      title?: string;
+      source_uri?: string;
+      severity?: string;
+      direction?: string;
+      status?: string;
+      summary?: string;
+    }[];
+    rumor_events?: {
+      id?: string;
+      title?: string;
+      source_uri?: string;
+      status?: string;
+    }[];
+    pack_version?: number;
+  } | null;
+  history?: {
+    cycle_phase?: string;
+    cycle_metric?: string | null;
+    earnings_down_unconfirmed?: boolean;
+    max_drawdown_profit?: number | null;
+    max_drawdown_roe?: number | null;
+    pe_percentile?: number | null;
+    pe_percentile_high_rate?: number | null;
+    pe_percentile_low_rate?: number | null;
+    value_trap_flag?: boolean;
+    analogies?: {
+      id?: string;
+      title?: string;
+      similarities?: string[];
+      differences?: string[];
+      do_not_extrapolate?: string[];
+      median_drawdown?: number | null;
+      median_recovery_years?: number | null;
+      source_uri?: string;
+      numbers_insufficient?: boolean;
+    }[];
+  } | null;
+  decision?: {
+    action?: string;
+    verdict_code?: string;
+    expected_return_base?: number | null;
+    expected_return_bear?: number | null;
+    expected_return_bull?: number | null;
+    risk_free?: number | null;
+    required_return?: number | null;
+    meets_base_hurdle?: boolean | null;
+    position_cap_pct?: number;
+    horizon_years?: number;
+    equity_risk_premium?: number;
+    assumption_set_id?: string | null;
+    dcf_assumption_set_id?: string | null;
+    falsifiers_fired?: {
+      rule_id?: string;
+      message?: string;
+      verdict_suggestion?: string;
+    }[];
+    confidence?: string;
+  } | null;
   quality_score: number | null;
   quality_subscores: FinancialQualityPage["scores"];
   valuation_score: number | null;
@@ -109,7 +199,11 @@ export type DashboardView = {
   business_score: number | null;
   moat_score: number | null;
   governance_score: number | null;
+  competition_score?: number | null;
+  economic_persistence?: number | null;
   investment_score: number | null;
+  investment_score_raw?: number | null;
+  investment_display_suppressed?: boolean;
   investment_covered_weight: number | null;
   investment_uncovered: string[];
   industry: string | null;
@@ -173,8 +267,12 @@ export type QualityExtraPage = {
   business: { score: number | null; confidence: string | null; subscores: Record<string, unknown> };
   moat: { score: number | null; confidence: string | null; subscores: Record<string, unknown> };
   governance: { score: number | null; confidence: string | null; subscores: Record<string, unknown> };
+  competition?: { score: number | null; confidence: string | null; subscores: Record<string, unknown> } | null;
+  economic_persistence?: number | null;
   investment_score: {
     overall: number | null;
+    overall_raw?: number | null;
+    display_suppressed?: boolean;
     covered_weight: number;
     uncovered: string[];
     dimensions: {

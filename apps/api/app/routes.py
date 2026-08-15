@@ -359,6 +359,8 @@ async def get_dashboard(
     risk = payload.get("risk") or {}
     obs = payload.get("observation") or {}
     narrative = payload.get("narrative") or {}
+    readiness = payload.get("advisor_readiness") or {}
+    inv = payload.get("investment_score") or {}
     by_sc = {s["name"]: s for s in (val.get("scenarios") or [])}
 
     watching = (
@@ -372,6 +374,17 @@ async def get_dashboard(
         )
     ).scalar_one()
 
+    advisor_ready = bool(
+        readiness.get("advisor_ready")
+        if "advisor_ready" in readiness
+        else obs.get("advisor_ready", False)
+    )
+    assessment_layer = str(
+        readiness.get("layer")
+        or obs.get("assessment_layer")
+        or ("advisor" if advisor_ready else "financial")
+    )
+
     return DashboardView(
         symbol=run.symbol,
         name=payload.get("company_name") or run.symbol,
@@ -382,6 +395,14 @@ async def get_dashboard(
         status=AnalysisRunStatus(run.status),
         observation_verdict=scrub_banned(obs.get("text") or "") or "—",
         observation_code=obs.get("verdict_code"),
+        observation_confidence=obs.get("confidence"),
+        advisor_ready=advisor_ready,
+        assessment_layer=assessment_layer,
+        readiness_gaps=list(readiness.get("gaps") or []),
+        market_context=payload.get("market_context"),
+        policy_risk=payload.get("policy_risk"),
+        history=payload.get("history"),
+        decision=payload.get("decision"),
         quality_score=scores_raw.get("overall"),
         quality_subscores=FinancialQualityScores(
             profitability=scores_raw.get("profitability"),
@@ -411,9 +432,13 @@ async def get_dashboard(
         business_score=(payload.get("business") or {}).get("score"),
         moat_score=(payload.get("moat") or {}).get("score"),
         governance_score=(payload.get("governance") or {}).get("score"),
-        investment_score=(payload.get("investment_score") or {}).get("overall"),
-        investment_covered_weight=(payload.get("investment_score") or {}).get("covered_weight"),
-        investment_uncovered=list((payload.get("investment_score") or {}).get("uncovered") or []),
+        competition_score=(payload.get("competition") or {}).get("score"),
+        economic_persistence=payload.get("economic_persistence"),
+        investment_score=inv.get("overall"),
+        investment_score_raw=inv.get("overall_raw"),
+        investment_display_suppressed=bool(inv.get("display_suppressed")),
+        investment_covered_weight=inv.get("covered_weight"),
+        investment_uncovered=list(inv.get("uncovered") or []),
         industry=payload.get("industry"),
         industry_code=payload.get("industry_code"),
         market=payload.get("market"),
@@ -622,7 +647,12 @@ async def get_quality_extra_report(
         raise HTTPException(status_code=404, detail="no quality-extra for symbol")
     inv = payload.get("investment_score") or {}
     all_claims = await _claims_for_run(db, run.id)
-    claims = [c for c in all_claims if c.section in ("moat", "business", "governance")]
+    claims = [
+        c
+        for c in all_claims
+        if c.section in ("moat", "business", "governance", "persistence", "competition")
+    ]
+    competition_raw = payload.get("competition") or {}
     return QualityExtraPage(
         symbol=run.symbol,
         name=payload.get("company_name") or run.symbol,
@@ -633,8 +663,13 @@ async def get_quality_extra_report(
         business=DimScoreView(**(payload.get("business") or {})),
         moat=DimScoreView(**(payload.get("moat") or {})),
         governance=DimScoreView(**(payload.get("governance") or {})),
+        competition=DimScoreView(**competition_raw) if competition_raw else None,
+        economic_persistence=payload.get("economic_persistence"),
         investment_score=InvestmentScoreView(
             overall=inv.get("overall"),
+            overall_raw=inv.get("overall_raw"),
+            display_suppressed=bool(inv.get("display_suppressed")),
+            suppress_reason=inv.get("suppress_reason"),
             covered_weight=float(inv.get("covered_weight") or 0),
             uncovered=list(inv.get("uncovered") or []),
             dimensions=list(inv.get("dimensions") or []),
@@ -678,9 +713,15 @@ async def list_company_documents(
 
 
 @router.post("/admin/sync-industry")
-async def admin_sync_industry() -> dict:
-    mapping = sync_industry_map(force_refresh=True)
-    return {"count": len(mapping)}
+async def admin_sync_industry(all_boards: bool = False) -> dict:
+    """Refresh industry map from Eastmoney boards.
+
+    Default: whitelist boards (白酒/家电/电池/调味发酵品…).
+    `all_boards=true`: pull every EM industry board (slow, rate-limit sensitive).
+    Analysis also auto-resolves peers on demand when the local map is thin.
+    """
+    mapping = sync_industry_map(force_refresh=True, all_boards=all_boards)
+    return {"count": len(mapping), "all_boards": all_boards}
 
 
 @router.get("/watchlist", response_model=list[WatchlistItemView])

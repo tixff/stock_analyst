@@ -31,9 +31,21 @@ function QualityInner() {
 
   const blocks = [
     { key: "business", title: "商业模式", dim: page.business },
-    { key: "moat", title: "护城河", dim: page.moat },
+    {
+      key: "persistence",
+      title: "经济利润持续性",
+      dim: {
+        score: page.economic_persistence ?? (page.moat.subscores?.economic_persistence as number | null) ?? null,
+        confidence: "medium",
+        subscores: {},
+      },
+    },
+    { key: "moat", title: "护城河（文档证据）", dim: page.moat },
     { key: "governance", title: "治理", dim: page.governance },
-  ] as const;
+    ...(page.competition
+      ? [{ key: "competition" as const, title: "竞争格局", dim: page.competition }]
+      : []),
+  ];
 
   return (
     <div>
@@ -42,8 +54,12 @@ function QualityInner() {
       </p>
       <h1 className="section-title">质量扩展</h1>
       <p className="meta">
-        {page.name} · Investment Score {score(page.investment_score.overall)}（覆盖权重{" "}
-        {page.investment_score.covered_weight.toFixed(0)}%）· 引擎 {page.engine_version}
+        {page.name} · Investment Score{" "}
+        {page.investment_score.display_suppressed ? "—" : score(page.investment_score.overall)}
+        （覆盖权重 {page.investment_score.covered_weight.toFixed(0)}%）· 引擎 {page.engine_version}
+      </p>
+      <p className="meta">
+        护城河仅计文档证据；毛利/ROE 持续性单独展示，不计入护城河维。
       </p>
       <p className="meta">{page.disclaimer}</p>
 

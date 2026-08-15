@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from stock_engines.decision import falsifier_verdict_suggestion
 from stock_engines.falsifiers import evaluate_falsifiers
 
 from app.models import Alert, AnalysisRun, WatchlistItem
@@ -67,13 +68,26 @@ async def evaluate_symbol_alerts(session: AsyncSession, symbol: str, run: Analys
         ).scalar_one_or_none()
         if existing:
             continue
+        suggestion = falsifier_verdict_suggestion(f.rule_id)
+        severity = (
+            "high"
+            if suggestion == "avoid_until_cleared"
+            else "medium"
+            if suggestion in ("neutral_monitor", "wait_better_price")
+            else "low"
+        )
+        fired_payload = {
+            **f.to_dict(),
+            "verdict_suggestion": suggestion,
+            "severity": severity,
+        }
         alert = Alert(
             id=uuid.uuid4(),
             symbol=symbol,
             rule_id=f.rule_id,
             status="open",
-            message=f.message,
-            payload=f.to_dict(),
+            message=f"{f.message} → 建议结论倾向：{suggestion}",
+            payload=fired_payload,
             claim_ids=f.claim_ids,
             run_id=run.id,
             fired_at=datetime.now(timezone.utc),

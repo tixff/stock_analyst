@@ -19,13 +19,16 @@ export default function RunPage() {
       try {
         const data = await getAnalysis(runId);
         if (!alive) return;
+        setError(null);
         setRun(data);
         if (data.status === "queued" || data.status === "running") {
           timer = setTimeout(poll, 800);
         }
       } catch (err) {
         if (!alive) return;
+        // Transient API/DB contention: keep polling instead of sticky "Failed to fetch"
         setError(err instanceof Error ? err.message : "加载失败");
+        timer = setTimeout(poll, 1500);
       }
     }
 

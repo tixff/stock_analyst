@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "cards": [
+    {
+      "id": "baijiu-demand-soft-2013",
+      "industry_code": "baijiu",
+      "title": "白酒需求与反腐约束阶段（约 2012–2014）",
+      "similarities": ["高端白酒品牌溢价依赖", "渠道库存与批价敏感"],
+      "differences": ["当前直营/数字化渠道权重更高", "企业资产负债表更厚"],
+      "do_not_extrapolate": ["不可把当年利润降幅直接外推到当前龙头"],
+      "median_drawdown": -0.45,
+      "median_recovery_years": 3.0,
+      "source_uri": "https://www.gov.cn/"
+    },
+    {
+      "id": "edu-policy-shock-2021",
+      "industry_code": "education",
+      "title": "教培监管冲击（2021）",
+      "similarities": ["政策一票否决式重定价", "商业模式突然受限"],
+      "differences": ["不同细分（素质教育 vs 学科）差异大"],
+      "do_not_extrapolate": ["其他行业不可机械套用双减幅度"],
+      "median_drawdown": -0.7,
+      "median_recovery_years": null,
+      "source_uri": "https://www.gov.cn/zhengce/2021-07/24/content_5627132.htm"
+    },
+    {
+      "id": "platform-antitrust-2021",
+      "industry_code": "platform",
+      "title": "平台反垄断与监管常态化",
+      "similarities": ["增长叙事降温", "变现与补贴策略受限"],
+      "differences": ["各平台主业与现金流结构不同"],
+      "do_not_extrapolate": ["监管节奏与处罚个案不可线性外推"],
+      "median_drawdown": null,
+      "median_recovery_years": null,
+      "source_uri": "https://www.gov.cn/xinwen/2021-02/07/content_5585757.htm"
+    }
+  ]
+}

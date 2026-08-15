@@ -38,9 +38,34 @@ class InvestmentScoreResult:
     dimensions: list[DimensionScore]
     uncovered: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(
+        self,
+        *,
+        advisor_ready: bool = True,
+        min_covered_weight: float | None = None,
+    ) -> dict[str, Any]:
+        from stock_engines.advisor_readiness import (
+            MIN_INVESTMENT_COVERED_WEIGHT,
+            gate_investment_score_display,
+        )
+
+        floor = (
+            MIN_INVESTMENT_COVERED_WEIGHT
+            if min_covered_weight is None
+            else min_covered_weight
+        )
+        gated = gate_investment_score_display(
+            overall=self.overall,
+            covered_weight=self.covered_weight,
+            advisor_ready=advisor_ready,
+            min_covered_weight=floor,
+        )
         return {
-            "overall": self.overall,
+            "overall": gated["overall"],
+            "overall_raw": gated["overall_raw"],
+            "display_suppressed": gated["display_suppressed"],
+            "suppress_reason": gated["suppress_reason"],
+            "min_covered_weight": gated["min_covered_weight"],
             "covered_weight": self.covered_weight,
             "uncovered": self.uncovered,
             "dimensions": [
