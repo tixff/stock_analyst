@@ -11,6 +11,7 @@ from stock_engines.score import FinancialQualityScoreEngine
 from app.ingest.fixtures import KNOWN_COMPANIES
 from app.ingest.industry import lookup_industry
 from app.ingest.provider import load_company_bundle
+from app.ingest.providers import detect_market, load_bundles
 from app.ingest.universe import lookup_symbol
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,10 @@ def _avg_metric(metrics: list, metric_id: str, n: int = 5) -> float | None:
 def light_peer_snapshot(symbol: str, *, use_fixture: bool) -> dict[str, Any] | None:
     """Compute key ratios for one peer; returns None if unsupported/missing."""
     try:
-        bundle = load_company_bundle(symbol, use_fixture=use_fixture)
+        if detect_market(symbol) in ("HK", "US"):
+            bundle, _ = load_bundles(symbol, use_fixture=use_fixture, allow_fixture_fallback=False)
+        else:
+            bundle = load_company_bundle(symbol, use_fixture=use_fixture)
     except Exception as exc:  # noqa: BLE001
         logger.debug("peer bundle fail %s: %s", symbol, exc)
         return None

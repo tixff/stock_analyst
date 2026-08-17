@@ -19,7 +19,7 @@ export default function HomePage() {
       const res = await searchCompanies(q.trim());
       setHits(res);
       if (res.length === 0) {
-        setError("未找到标的，可尝试 600519 或 贵州茅台");
+        setError("未找到标的，可尝试 600519、00700 或 AAPL");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "搜索失败");
@@ -45,14 +45,14 @@ export default function HomePage() {
       <section className="hero">
         <h1>Stock Analyst</h1>
         <p>
-          输入 A 股代码或公司名，拉取财务数据、计算指标与财务质量评分，结论均可下钻到公式与来源。
+          输入 A 股 / 港股 / 美股代码或公司名（如 600519、00700、AAPL），拉取财务数据并计算指标。
           内容仅供研究学习，不构成投资建议。
         </p>
         <form className="search-row" onSubmit={onSearch}>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="例如 美的、海天味业、600519"
+            placeholder="例如 美的、腾讯、AAPL、600519"
             aria-label="股票代码或公司名"
           />
           <button type="submit" disabled={loading || !q.trim()}>

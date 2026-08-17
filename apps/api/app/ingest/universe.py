@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.ingest.fixtures import KNOWN_COMPANIES, normalize_symbol
+from app.ingest.fixtures import KNOWN_COMPANIES, _clean_symbol_text, normalize_symbol
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +138,19 @@ _SEED_EXTRA: list[dict[str, Any]] = [
     {"symbol": "300059.SZ", "name": "东方财富", "exchange": "SZ", "industry": "证券"},
     {"symbol": "002230.SZ", "name": "科大讯飞", "exchange": "SZ", "industry": "软件"},
     {"symbol": "00700.HK", "name": "腾讯控股", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "09988.HK", "name": "阿里巴巴-W", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "03690.HK", "name": "美团-W", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "01810.HK", "name": "小米集团-W", "exchange": "HK", "industry": "消费电子"},
+    {"symbol": "AAPL.US", "name": "Apple", "exchange": "US", "industry": "消费电子"},
+    {"symbol": "HPQ.US", "name": "HP", "exchange": "US", "industry": "消费电子"},
+    {"symbol": "DELL.US", "name": "Dell", "exchange": "US", "industry": "消费电子"},
+    {"symbol": "MSFT.US", "name": "Microsoft", "exchange": "US", "industry": "软件"},
+    {"symbol": "NVDA.US", "name": "NVIDIA", "exchange": "US", "industry": "半导体"},
+    {"symbol": "AMD.US", "name": "AMD", "exchange": "US", "industry": "半导体"},
+    {"symbol": "GOOGL.US", "name": "Alphabet", "exchange": "US", "industry": "互联网"},
+    {"symbol": "AMZN.US", "name": "Amazon", "exchange": "US", "industry": "互联网"},
+    {"symbol": "META.US", "name": "Meta", "exchange": "US", "industry": "互联网"},
+    {"symbol": "TSLA.US", "name": "Tesla", "exchange": "US", "industry": "汽车"},
 ]
 
 
@@ -191,33 +204,50 @@ def get_universe(force_refresh: bool = False) -> list[dict[str, Any]]:
         return merged
 
 
+def _looks_like_us_ticker(q: str, nq: str) -> bool:
+    """Unknown US codes like IBM are OK; words/punctuation must not become APPLE.US."""
+    if not nq.endswith(".US"):
+        return False
+    code = nq[:-3]
+    cleaned = _clean_symbol_text(q).upper().replace(" ", "")
+    if cleaned not in {code, nq}:
+        return False
+    return code.isascii() and code.isalpha() and 1 <= len(code) <= 5
+
+
 def search_universe(q: str, limit: int = 20) -> list[dict[str, Any]]:
-    q = q.strip()
+    q = _clean_symbol_text(q)
     if not q:
         return []
 
     items = get_universe()
     nq = normalize_symbol(q)
     q_upper = q.upper()
+    q_lower = q.lower()
     digits = "".join(ch for ch in q if ch.isdigit())
 
     scored: list[tuple[int, dict[str, Any]]] = []
     for item in items:
         sym = item["symbol"]
         name = item.get("name") or ""
+        name_l = name.lower()
         code = sym.split(".")[0]
         score = 0
         if nq == sym or q_upper == sym:
             score = 100
         elif digits and code == digits.zfill(6):
             score = 95
+        elif digits and code.lstrip("0") == digits.lstrip("0") and digits:
+            score = 88
         elif digits and code.startswith(digits):
             score = 80
-        elif q == name:
+        elif q_upper.replace(".US", "") == code and (sym.endswith(".US") or nq.endswith(".US")):
+            score = 100
+        elif q_lower == name_l:
             score = 90
-        elif q in name:
+        elif len(q_lower) >= 2 and q_lower in name_l:
             score = 70
-        elif name.startswith(q):
+        elif name_l.startswith(q_lower):
             score = 75
         elif q_upper in sym:
             score = 60
@@ -236,6 +266,24 @@ def search_universe(q: str, limit: int = 20) -> list[dict[str, Any]]:
         out.append(item)
         if len(out) >= limit:
             break
+    if not out and _looks_like_us_ticker(q, nq):
+        out.append(
+            {
+                "symbol": nq,
+                "name": nq.split(".")[0],
+                "exchange": "US",
+                "industry": None,
+            }
+        )
+    if not out and nq.endswith(".HK") and nq[:5].isdigit():
+        out.append(
+            {
+                "symbol": nq,
+                "name": nq.split(".")[0],
+                "exchange": "HK",
+                "industry": None,
+            }
+        )
     return out
 
 
@@ -244,6 +292,10 @@ def lookup_symbol(symbol: str) -> dict[str, Any] | None:
     for item in get_universe():
         if item["symbol"] == sym:
             return item
+    if _looks_like_us_ticker(sym, sym):
+        return {"symbol": sym, "name": sym.split(".")[0], "exchange": "US", "industry": None}
+    if sym.endswith(".HK") and "".join(ch for ch in sym.split(".")[0] if ch.isdigit()):
+        return {"symbol": sym, "name": sym.split(".")[0], "exchange": "HK", "industry": None}
     # allow bare code even if not in universe yet
     if len(sym) >= 6:
         code = sym.split(".")[0]

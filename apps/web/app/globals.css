@@ -260,6 +260,131 @@ a {
   background: var(--bg-elev);
 }
 
+.table-wrap tbody tr {
+  cursor: pointer;
+}
+
+.table-wrap tbody tr:hover {
+  background: rgba(232, 238, 244, 0.04);
+}
+
+.table-wrap tbody tr.is-dim {
+  opacity: 0.45;
+}
+
+.ratio-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ratio-chart {
+  margin: 0 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  padding: 0.9rem 1rem 0.75rem;
+}
+
+.ratio-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.ratio-chart__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.28rem 0.65rem;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.ratio-chart__chip.is-on {
+  color: var(--text);
+  border-color: rgba(232, 238, 244, 0.28);
+  background: rgba(232, 238, 244, 0.05);
+}
+
+.ratio-chart__swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  flex: 0 0 auto;
+}
+
+.ratio-chart__hint {
+  margin: 0.55rem 0 0.35rem;
+  font-size: 0.8rem;
+}
+
+.ratio-chart__plot {
+  position: relative;
+}
+
+.ratio-chart__plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ratio-chart__grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.ratio-chart__hover {
+  stroke: rgba(232, 238, 244, 0.35);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.ratio-chart__axis {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.ratio-chart__tooltip {
+  position: absolute;
+  top: 12px;
+  transform: translateX(-8%);
+  min-width: 10.5rem;
+  background: #121820;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.ratio-chart__tooltip-year {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-bottom: 0.35rem;
+}
+
+.ratio-chart__tooltip-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.8rem;
+  margin-top: 0.2rem;
+}
+
+.ratio-chart__tooltip-row strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

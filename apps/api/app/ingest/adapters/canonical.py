@@ -109,19 +109,62 @@ def finalize_financial(
     provider: str,
     sources: list[str],
     min_years: int = 3,
+    extra_meta: dict[str, Any] | None = None,
+    currency: str | None = None,
 ) -> dict[str, Any] | None:
     if len(statements) < min_years:
         return None
-    statements = sorted(statements, key=lambda s: int(s["fiscal_year"]))[-10:]
+    statements = sorted(statements, key=lambda s: int(s["fiscal_year"]))
+    complete = [s for s in statements if not missing_required([s])]
+    if len(complete) >= min_years:
+        statements = complete
+    statements = statements[-10:]
+    if len(statements) < min_years:
+        return None
+    meta = resolve_meta(symbol)
+    if extra_meta:
+        meta = {**meta, **{k: v for k, v in extra_meta.items() if v is not None}}
+    if currency:
+        meta["currency"] = currency
     return {
         "symbol": normalize_symbol(symbol),
-        "meta": resolve_meta(symbol),
+        "meta": meta,
         "as_of": date.today().isoformat(),
         "sources": sources,
         "statements": statements,
         "missing_fields": missing_required(statements),
         "provider": provider,
+        "currency": currency or meta.get("currency"),
     }
+
+
+def enrich_market_from_financials(market: dict[str, Any], bundle: dict[str, Any]) -> None:
+    """Fill EPS / PE from annual statements when the quote feed has no valuation fields."""
+    stmts = bundle.get("statements") or []
+    if market.get("eps") is None:
+        for st in reversed(stmts):
+            if st.get("eps"):
+                market["eps"] = st["eps"]
+                break
+    close = market.get("close")
+    eps = market.get("eps")
+    try:
+        eps_f = float(eps) if eps is not None else None
+        close_f = float(close) if close is not None else None
+    except (TypeError, ValueError):
+        eps_f = close_f = None
+    if market.get("pe_ttm") is None and close_f and eps_f and eps_f > 0:
+        market["pe_ttm"] = close_f / eps_f
+        if not market.get("pe_history"):
+            market["pe_history"] = [
+                {"date": market.get("as_of") or date.today().isoformat(), "value": market["pe_ttm"]}
+            ]
+    miss = list(market.get("missing_fields") or [])
+    if market.get("pe_ttm") is not None:
+        miss = [m for m in miss if m not in ("pe_ttm", "pe_history")]
+    if market.get("close") is not None:
+        miss = [m for m in miss if m != "close"]
+    market["missing_fields"] = miss
 
 
 def empty_market_shell(*, missing: list[str] | None = None) -> dict[str, Any]:

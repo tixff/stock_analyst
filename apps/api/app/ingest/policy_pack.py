@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.ingest.fixtures import normalize_symbol
+from app.ingest.tickers import market_of
 
 logger = logging.getLogger(__name__)
 
@@ -83,14 +84,15 @@ def load_policy_context(
 ) -> dict[str, Any]:
     """Bundle for PolicyRiskEngine."""
     sym = normalize_symbol(symbol)
-    events = match_policy_events(symbol=sym, industry_code=industry_code)
+    non_a = market_of(sym) != "A"
+    events = [] if non_a else match_policy_events(symbol=sym, industry_code=industry_code)
     return {
         "symbol": sym,
         "industry": industry,
         "industry_code": industry_code,
         "events": events,
-        "industry_assessed": industry_is_assessed(industry_code),
-        "sensitive_industry": is_sensitive_industry(industry_code),
+        "industry_assessed": False if non_a else industry_is_assessed(industry_code),
+        "sensitive_industry": False if non_a else is_sensitive_industry(industry_code),
         "pack_version": _load_pack().get("version"),
         "pack_path": str(_PACK_PATH),
     }

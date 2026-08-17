@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     financial_provider_chain: str = "akshare_sina,akshare_em,tushare"
     market_provider_chain: str = "akshare_em,akshare_hist,tushare"
     tushare_token: str = ""
+    sec_user_agent: str = "StockAnalyst/0.11 (local; research@example.com)"
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     openai_api_key: str = ""

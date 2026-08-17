@@ -209,6 +209,7 @@ export type DashboardView = {
   industry: string | null;
   industry_code: string | null;
   market: string | null;
+  currency?: string | null;
   watching: boolean;
   open_alert_count: number;
   provider: string | null;

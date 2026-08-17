@@ -42,6 +42,7 @@ from stock_engines.valuation import DEFAULT_ASSUMPTION_SET, ValuationEngine
 
 from app.config import get_settings
 from app.ingest.fixtures import normalize_symbol
+from app.ingest.adapters.canonical import enrich_market_from_financials
 from app.ingest.documents import ensure_documents_for_symbol
 from app.ingest.history_analogy import load_analogy_cards
 from app.ingest.industry import lookup_industry, peers_for
@@ -249,6 +250,7 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                 await session.commit()
                 return
             raise
+        enrich_market_from_financials(market, bundle)
         meta = bundle["meta"]
         market_code = detect_market(symbol)
 
@@ -340,6 +342,9 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                     fiscal_year=int(st["fiscal_year"]),
                     line_items=line_items,
                     provider=bundle.get("provider"),
+                    currency=bundle.get("currency")
+                    or meta.get("currency")
+                    or ("USD" if market_code == "US" else "HKD" if market_code == "HK" else "CNY"),
                 )
             )
 
@@ -619,6 +624,7 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
         mkt_ctx_raw = load_market_context_bundle(
             use_fixture=settings.use_fixture_data,
             allow_fixture_fallback=settings.allow_fixture_fallback,
+            market=market_code,
         )
         mkt_ctx = MarketContextEngine().compute(
             bond_yield_10y=mkt_ctx_raw.get("bond_yield_10y"),
@@ -1075,6 +1081,9 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             "industry": industry,
             "industry_code": industry_code,
             "market": market_code,
+            "currency": bundle.get("currency")
+            or meta.get("currency")
+            or ("USD" if market_code == "US" else "HKD" if market_code == "HK" else "CNY"),
             "data_as_of": as_of.isoformat(),
             "provider": bundle.get("provider") or market.get("provider"),
             "financial_provider": bundle.get("provider"),

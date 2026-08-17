@@ -442,6 +442,7 @@ async def get_dashboard(
         industry=payload.get("industry"),
         industry_code=payload.get("industry_code"),
         market=payload.get("market"),
+        currency=payload.get("currency"),
         watching=bool(watching and watching.enabled),
         open_alert_count=int(alert_n or 0),
         provider=payload.get("provider"),

@@ -25,7 +25,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "pytest-asyncio>=0.24.0"]
-data = ["akshare>=1.14.0", "pandas>=2.0", "tushare>=1.4.0"]
+data = ["akshare>=1.14.0", "pandas>=2.0", "tushare>=1.4.0", "yfinance>=0.2.40"]
 
 [tool.uv.sources]
 stock-engines = { path = "../../packages/engines", editable = true }

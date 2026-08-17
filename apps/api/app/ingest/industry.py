@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from app.ingest.fixtures import KNOWN_COMPANIES, normalize_symbol
+from app.ingest.tickers import market_of
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,19 @@ SEED_INDUSTRY: dict[str, dict[str, str]] = {
     "688538.SH": {"industry": "光学光电子", "industry_code": "optical_oe"},
     "300088.SZ": {"industry": "光学光电子", "industry_code": "optical_oe"},
     "002456.SZ": {"industry": "光学光电子", "industry_code": "optical_oe"},
+    "00700.HK": {"industry": "互联网", "industry_code": "hk_internet"},
+    "09988.HK": {"industry": "互联网", "industry_code": "hk_internet"},
+    "03690.HK": {"industry": "互联网", "industry_code": "hk_internet"},
+    "01810.HK": {"industry": "消费电子", "industry_code": "hk_consumer_elec"},
+    "AAPL.US": {"industry": "消费电子", "industry_code": "us_tech_hw"},
+    "HPQ.US": {"industry": "消费电子", "industry_code": "us_tech_hw"},
+    "DELL.US": {"industry": "消费电子", "industry_code": "us_tech_hw"},
+    "MSFT.US": {"industry": "软件", "industry_code": "us_tech_sw"},
+    "NVDA.US": {"industry": "半导体", "industry_code": "us_semis"},
+    "AMD.US": {"industry": "半导体", "industry_code": "us_semis"},
+    "GOOGL.US": {"industry": "互联网", "industry_code": "us_internet"},
+    "AMZN.US": {"industry": "互联网", "industry_code": "us_internet"},
+    "META.US": {"industry": "互联网", "industry_code": "us_internet"},
 }
 
 # Eastmoney industry boards pulled on force_refresh / admin sync (whitelist mode)
@@ -358,6 +372,8 @@ def _peers_from_mapping(
     else:
         peers = [sym] + [p for p in peers if p != sym]
 
+    mkt = market_of(sym)
+    peers = [p for p in peers if p == sym or market_of(p) == mkt]
     return peers[: max(1, limit)]
 
 
@@ -370,6 +386,8 @@ def peers_for(symbol: str, limit: int = 8, *, allow_live: bool = True) -> list[s
     sym = normalize_symbol(symbol)
     mapping = get_industry_map()
     peers = _peers_from_mapping(sym, mapping, limit)
+    if market_of(sym) != "A":
+        return peers
     if len(peers) >= 2 or not allow_live:
         return peers
 

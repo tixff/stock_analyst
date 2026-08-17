@@ -8,6 +8,8 @@ from app.ingest.fixtures import normalize_symbol
 from app.ingest.market import load_market_bundle as ashare_market
 from app.ingest.provider import load_company_bundle as ashare_company
 from app.ingest.providers.hk import load_hk_company_bundle, load_hk_market_bundle
+from app.ingest.providers.us import load_us_company_bundle, load_us_market_bundle
+from app.ingest.tickers import market_of
 
 
 class UnsupportedMarketError(ValueError):
@@ -18,14 +20,7 @@ class UnsupportedMarketError(ValueError):
 
 
 def detect_market(symbol: str) -> str:
-    sym = normalize_symbol(symbol)
-    if sym.endswith(".HK"):
-        return "HK"
-    if sym.endswith(".US"):
-        return "US"
-    if sym.endswith((".SH", ".SZ", ".BJ")):
-        return "A"
-    return "A"
+    return market_of(symbol)
 
 
 def load_bundles(
@@ -37,10 +32,20 @@ def load_bundles(
     sym = normalize_symbol(symbol)
     market = detect_market(sym)
     if market == "US":
-        raise UnsupportedMarketError(sym, "US")
+        company = load_us_company_bundle(
+            sym, use_fixture=use_fixture, allow_fixture_fallback=allow_fixture_fallback
+        )
+        market_b = load_us_market_bundle(
+            sym, use_fixture=use_fixture, allow_fixture_fallback=allow_fixture_fallback
+        )
+        return company, market_b
     if market == "HK":
-        company = load_hk_company_bundle(sym, use_fixture=use_fixture)
-        market_b = load_hk_market_bundle(sym, use_fixture=use_fixture)
+        company = load_hk_company_bundle(
+            sym, use_fixture=use_fixture, allow_fixture_fallback=allow_fixture_fallback
+        )
+        market_b = load_hk_market_bundle(
+            sym, use_fixture=use_fixture, allow_fixture_fallback=allow_fixture_fallback
+        )
         return company, market_b
     return (
         ashare_company(sym, use_fixture=use_fixture, allow_fixture_fallback=allow_fixture_fallback),

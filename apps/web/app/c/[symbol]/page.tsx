@@ -17,6 +17,14 @@ import {
 import { useRouter } from "next/navigation";
 import { EvidenceDrawer } from "@/components/EvidenceDrawer";
 
+function moneyPrefix(market?: string | null, currency?: string | null) {
+  const cur = (currency || "").toUpperCase();
+  const m = (market || "").toUpperCase();
+  if (cur === "USD" || m === "US") return "$";
+  if (cur === "HKD" || m === "HK") return "HK$";
+  return "¥";
+}
+
 function fmt(n: number | null | undefined, digits = 2) {
   if (n == null || Number.isNaN(n)) return "—";
   return n.toLocaleString("zh-CN", { maximumFractionDigits: digits });
@@ -129,7 +137,7 @@ function DashboardInner() {
           {dash.name}
         </h1>
         <p className="meta">
-          {dash.symbol} · {dash.market || "A"} · 数据截止 {dash.data_as_of || "—"} · {dash.status} · 引擎{" "}
+          {dash.symbol} · {dash.market || "A"} · {dash.currency || ""} · 数据截止 {dash.data_as_of || "—"} · {dash.status} · 引擎{" "}
           {dash.engine_version}
           {dash.open_alert_count > 0 ? ` · 告警 ${dash.open_alert_count}` : ""}
         </p>
@@ -448,16 +456,16 @@ function DashboardInner() {
         <div className="vh-grid">
           <div>
             <div className="label">现价</div>
-            <div className="vh-num">¥{fmt(dash.price)}</div>
+            <div className="vh-num">{moneyPrefix(dash.market, dash.currency)}{fmt(dash.price)}</div>
           </div>
           <div>
             <div className="label">Base 价值</div>
-            <div className="vh-num">¥{fmt(dash.base_value)}</div>
+            <div className="vh-num">{moneyPrefix(dash.market, dash.currency)}{fmt(dash.base_value)}</div>
           </div>
           <div>
             <div className="label">价值区间</div>
             <div className="vh-num" style={{ fontSize: "1.25rem" }}>
-              Bear ¥{fmt(dash.bear_value)} · Bull ¥{fmt(dash.bull_value)}
+              Bear {moneyPrefix(dash.market, dash.currency)}{fmt(dash.bear_value)} · Bull {moneyPrefix(dash.market, dash.currency)}{fmt(dash.bull_value)}
             </div>
           </div>
           <div>

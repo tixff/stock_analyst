@@ -7,8 +7,10 @@ Never invents numbers silently when fixture fallback is disabled.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -197,15 +199,110 @@ def _fetch_akshare_market_context() -> dict[str, Any] | None:
     }
 
 
+def _chart_monthly_closes(ysym: str, *, range_: str = "2y") -> list[dict[str, Any]]:
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{ysym}"
+    try:
+        with httpx.Client(timeout=20.0, follow_redirects=True) as client:
+            resp = client.get(
+                url,
+                params={"range": range_, "interval": "1mo"},
+                headers={"User-Agent": "Mozilla/5.0 stock-analyst-research"},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("yahoo chart history %s: %s", ysym, exc)
+        return []
+    result = ((payload.get("chart") or {}).get("result") or [None])[0]
+    if not result:
+        return []
+    ts = result.get("timestamp") or []
+    closes = (((result.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+    out: list[dict[str, Any]] = []
+    for t, c in zip(ts, closes):
+        if c is None:
+            continue
+        try:
+            ds = datetime.fromtimestamp(int(t), tz=timezone.utc).date().isoformat()
+            out.append({"date": ds, "value": float(c)})
+        except (TypeError, ValueError, OSError):
+            continue
+    return out
+
+
+def _fetch_yahoo_market_context(market: str) -> dict[str, Any] | None:
+    if market == "US":
+        bond_sym, idx_code, idx_name = "^TNX", "SPX", "S&P 500"
+    elif market == "HK":
+        bond_sym, idx_code, idx_name = "^TNX", "HSI", "恒生指数"
+    else:
+        return None
+    raw = _chart_monthly_closes(bond_sym)
+    bond_hist: list[dict[str, Any]] = []
+    for row in raw[-24:]:
+        val = row["value"]
+        if val > 1:
+            val = val / 100.0
+        bond_hist.append({"date": row["date"], "value": val})
+    bond_yield = bond_hist[-1]["value"] if bond_hist else None
+    if bond_yield is None:
+        return None
+    return {
+        "as_of": date.today().isoformat(),
+        "bond_yield_10y": bond_yield,
+        "bond_yield_history": bond_hist,
+        "index_code": idx_code,
+        "index_name": idx_name,
+        "index_pe_ttm": None,
+        "index_pe_history": [],
+        "industry_pe_percentile": None,
+        "provider": "yahoo_chart_market_context",
+        "sources": ["yahoo_chart"],
+    }
+
+
 def load_market_context_bundle(
     *,
     use_fixture: bool = False,
     allow_fixture_fallback: bool = False,
     elevated_fixture: bool = False,
+    market: str = "A",
 ) -> dict[str, Any]:
     """Return raw market context fields for MarketContextEngine."""
     if use_fixture:
-        return fixture_market_context_bundle(elevated=elevated_fixture)
+        bundle = fixture_market_context_bundle(elevated=elevated_fixture)
+        if market == "US":
+            bundle["index_code"] = "SPX"
+            bundle["index_name"] = "S&P 500"
+        elif market == "HK":
+            bundle["index_code"] = "HSI"
+            bundle["index_name"] = "恒生指数"
+        return bundle
+
+    if market in ("US", "HK"):
+        live = _fetch_yahoo_market_context(market)
+        if live is not None:
+            return live
+        if allow_fixture_fallback:
+            logger.warning("market context live fetch failed; using fixture fallback")
+            bundle = fixture_market_context_bundle(elevated=elevated_fixture)
+            bundle["provider"] = "fixture_fallback"
+            bundle["index_code"] = "SPX" if market == "US" else "HSI"
+            bundle["index_name"] = "S&P 500" if market == "US" else "恒生指数"
+            return bundle
+        return {
+            "as_of": date.today().isoformat(),
+            "bond_yield_10y": None,
+            "bond_yield_history": [],
+            "index_code": "SPX" if market == "US" else "HSI",
+            "index_name": "S&P 500" if market == "US" else "恒生指数",
+            "index_pe_ttm": None,
+            "index_pe_history": [],
+            "industry_pe_percentile": None,
+            "provider": None,
+            "sources": [],
+            "insufficient": True,
+        }
 
     live = _fetch_akshare_market_context()
     if live is not None:

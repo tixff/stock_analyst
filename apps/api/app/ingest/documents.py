@@ -16,8 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.ingest.cninfo import list_annual_reports
+from app.ingest.hkex import list_hkex_annual_reports
+from app.ingest.adapters.sec_edgar import list_sec_annual_reports
 from app.ingest.object_store import get_object_store
 from app.ingest.provider import normalize_symbol
+from app.ingest.tickers import market_of
 from app.models import Document
 
 logger = logging.getLogger(__name__)
@@ -161,7 +164,14 @@ async def ensure_documents_for_symbol(
         )
         return out
 
-    reports = list_annual_reports(sym, limit=max_reports)
+    reports = []
+    mkt = market_of(sym)
+    if mkt == "US":
+        reports = list_sec_annual_reports(sym, limit=max_reports)
+    elif mkt == "HK":
+        reports = list_hkex_annual_reports(sym, limit=max_reports)
+    else:
+        reports = list_annual_reports(sym, limit=max_reports)
     store = get_object_store()
     for rep in reports:
         pdf_url = rep.get("pdf_url") or rep.get("source_uri")
@@ -241,7 +251,7 @@ async def ensure_documents_for_symbol(
                 text_preview=preview,
                 page_count=page_count,
                 extract_status=extract_status,
-                provider=rep.get("provider") or "cninfo",
+                provider=rep.get("provider") or "filings",
             )
             session.add(doc)
             await session.flush()
@@ -266,7 +276,7 @@ async def ensure_documents_for_symbol(
                 "excerpt": preview,
                 "extract_status": extract_status,
                 "page_count": page_count,
-                "provider": rep.get("provider") or "cninfo",
+                "provider": rep.get("provider") or "filings",
                 "chunks": chunks,
             }
         )

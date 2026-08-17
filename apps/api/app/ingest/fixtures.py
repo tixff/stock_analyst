@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import date
 from typing import Any
 
@@ -107,10 +109,73 @@ KNOWN_COMPANIES: dict[str, dict[str, Any]] = {
         "name": "腾讯控股",
         "exchange": "HK",
         "industry": "互联网",
-        "industry_code": "internet",
+        "industry_code": "hk_internet",
         "list_status": "L",
         "is_financial": False,
         "market": "HK",
+    },
+    "09988.HK": {
+        "name": "阿里巴巴-W",
+        "exchange": "HK",
+        "industry": "互联网",
+        "industry_code": "hk_internet",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "HK",
+    },
+    "03690.HK": {
+        "name": "美团-W",
+        "exchange": "HK",
+        "industry": "互联网",
+        "industry_code": "hk_internet",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "HK",
+    },
+    "AAPL.US": {
+        "name": "Apple",
+        "exchange": "US",
+        "industry": "消费电子",
+        "industry_code": "us_tech_hw",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "US",
+    },
+    "MSFT.US": {
+        "name": "Microsoft",
+        "exchange": "US",
+        "industry": "软件",
+        "industry_code": "us_tech_sw",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "US",
+    },
+    "NVDA.US": {
+        "name": "NVIDIA",
+        "exchange": "US",
+        "industry": "半导体",
+        "industry_code": "us_semis",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "US",
+    },
+    "GOOGL.US": {
+        "name": "Alphabet",
+        "exchange": "US",
+        "industry": "互联网",
+        "industry_code": "us_internet",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "US",
+    },
+    "AMZN.US": {
+        "name": "Amazon",
+        "exchange": "US",
+        "industry": "互联网",
+        "industry_code": "us_internet",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "US",
     },
 }
 
@@ -333,24 +398,72 @@ REQUIRED_FIELDS = [
 ]
 
 
+_SMART_QUOTES = dict.fromkeys(map(ord, "‘’‚‛“”„‟'`´′″"), None)
+_EDGE_PUNCT = re.compile(r"^[\s\.,;:!?，。、；：！？（）()【】\[\]<>《》]+|[\s\.,;:!?，。、；：！？（）()【】\[\]<>《》]+$")
+
+
+def _clean_symbol_text(raw: str) -> str:
+    """Strip copy-paste quotes / surrounding punctuation; keep ticker characters."""
+    s = unicodedata.normalize("NFKC", (raw or "")).translate(_SMART_QUOTES).strip()
+    s = _EDGE_PUNCT.sub("", s).strip()
+    return s
+
+
+def _ascii_letters(s: str) -> str:
+    return "".join(ch for ch in s if "A" <= ch <= "Z")
+
+
+def _known_name_symbol(query: str) -> str | None:
+    """Map a company name to a known symbol; avoid treating names as US tickers."""
+    q = query.strip()
+    if len(q) < 2:
+        return None
+    ql = q.lower()
+    exact: list[str] = []
+    contains: list[str] = []
+    for sym, meta in KNOWN_COMPANIES.items():
+        name = str(meta.get("name") or "").strip()
+        if not name:
+            continue
+        nl = name.lower()
+        if nl == ql:
+            exact.append(sym)
+        elif not q.isascii() and q in name:
+            contains.append(sym)
+        elif q.isascii() and len(ql) >= 4 and ql in nl:
+            contains.append(sym)
+    if len(exact) == 1:
+        return exact[0]
+    if not exact and len(contains) == 1:
+        return contains[0]
+    return None
+
+
 def normalize_symbol(raw: str) -> str:
-    s = raw.strip().upper().replace(" ", "")
-    if s.endswith(".SH") or s.endswith(".SZ") or s.endswith(".BJ") or s.endswith(".HK") or s.endswith(".US"):
-        if s.endswith(".HK"):
-            code = "".join(ch for ch in s[:-3] if ch.isdigit()).zfill(5)[-5:]
-            return f"{code}.HK"
+    q = _clean_symbol_text(raw)
+    s = q.upper().replace(" ", "")
+    if s.endswith(".HK"):
+        code = "".join(ch for ch in s[:-3] if ch.isdigit()).zfill(5)[-5:]
+        return f"{code}.HK"
+    if s.endswith((".SH", ".SZ", ".BJ", ".US")):
         return s
     digits = "".join(ch for ch in s if ch.isdigit())
-    if len(digits) == 6:
+    ascii_letters = _ascii_letters(s)
+    if len(digits) == 6 and not ascii_letters:
         if digits.startswith(("5", "6", "9")):
             return f"{digits}.SH"
+        if digits.startswith(("4", "8")):
+            return f"{digits}.BJ"
         return f"{digits}.SZ"
-    if len(digits) in (4, 5) and ("HK" in raw.upper() or raw.upper().startswith("0")):
+    if digits and not ascii_letters and 1 <= len(digits) <= 5:
         return f"{digits.zfill(5)}.HK"
-    # name lookup
-    for sym, meta in KNOWN_COMPANIES.items():
-        if meta["name"] in raw or raw in meta["name"]:
-            return sym
+    named = _known_name_symbol(q)
+    if named:
+        return named
+    if ascii_letters and not digits and 1 <= len(ascii_letters) <= 5 and ascii_letters == s:
+        return f"{ascii_letters}.US"
+    if "-" in s and ascii_letters and 1 <= len(s) <= 8:
+        return f"{s}.US"
     return s
 
 

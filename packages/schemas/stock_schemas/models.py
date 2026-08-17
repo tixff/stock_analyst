@@ -297,6 +297,7 @@ class DashboardView(BaseModel):
     industry: str | None = None
     industry_code: str | None = None
     market: str | None = None
+    currency: str | None = None
     watching: bool = False
     open_alert_count: int = 0
     provider: str | None = None

@@ -10,6 +10,11 @@ import {
   type FinancialQualityPage,
 } from "@/lib/api";
 import { EvidenceDrawer } from "@/components/EvidenceDrawer";
+import {
+  RatioTrendChart,
+  defaultVisibleIds,
+  seriesColor,
+} from "@/components/RatioTrendChart";
 
 function formatScore(v: number | null | undefined) {
   if (v == null || Number.isNaN(v)) return "—";
@@ -29,12 +34,16 @@ function FinancialsInner() {
   const [page, setPage] = useState<FinancialQualityPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<ClaimView | null>(null);
+  const [visibleIds, setVisibleIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let alive = true;
     getFinancials(symbol, runId)
       .then((data) => {
-        if (alive) setPage(data);
+        if (!alive) return;
+        setPage(data);
+        const ratios = data.metrics.filter((m) => m.unit === "ratio" && !m.metric_id.includes("cagr"));
+        setVisibleIds(defaultVisibleIds(ratios));
       })
       .catch((err) => {
         if (alive) setError(err instanceof Error ? err.message : "加载失败");
@@ -67,6 +76,18 @@ function FinancialsInner() {
   }
 
   const ratioMetrics = page.metrics.filter((m) => m.unit === "ratio" && !m.metric_id.includes("cagr"));
+  const allIds = ratioMetrics.map((m) => m.metric_id);
+  const toggleMetric = (metricId: string) => {
+    setVisibleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(metricId)) {
+        if (next.size > 1) next.delete(metricId);
+      } else {
+        next.add(metricId);
+      }
+      return next;
+    });
+  };
 
   return (
     <div>
@@ -118,6 +139,12 @@ function FinancialsInner() {
       </div>
 
       <h2 className="section-title">关键比率时间序列</h2>
+      <RatioTrendChart
+        years={yearCols}
+        series={ratioMetrics}
+        visibleIds={visibleIds}
+        onToggle={toggleMetric}
+      />
       <div className="table-wrap">
         <table>
           <thead>
@@ -131,9 +158,25 @@ function FinancialsInner() {
           <tbody>
             {ratioMetrics.map((m) => {
               const byYear = new Map(m.points.map((p) => [p.fiscal_year, p]));
+              const on = visibleIds.has(m.metric_id);
               return (
-                <tr key={m.metric_id}>
-                  <td>{m.name}</td>
+                <tr
+                  key={m.metric_id}
+                  className={on ? undefined : "is-dim"}
+                  onClick={() => toggleMetric(m.metric_id)}
+                >
+                  <td>
+                    <span className="ratio-name">
+                      <span
+                        className="ratio-chart__swatch"
+                        style={{
+                          background: on ? seriesColor(m.metric_id, allIds) : "transparent",
+                          borderColor: seriesColor(m.metric_id, allIds),
+                        }}
+                      />
+                      {m.name}
+                    </span>
+                  </td>
                   {yearCols.map((y) => {
                     const p = byYear.get(y);
                     return (
