@@ -286,7 +286,8 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
             company.industry_code = industry_code or company.industry_code
             company.is_financial = bool(meta.get("is_financial"))
 
-        # Annual report ingest (fixture or cninfo+PDF extract)
+        # Annual report ingest (cninfo / HKEX / SEC 20-F HTML)
+        await session.flush()
         docs_meta: list[dict[str, Any]] = []
         try:
             docs_meta = await ensure_documents_for_symbol(
@@ -296,7 +297,7 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                 max_reports=1,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.debug("document ingest skip: %s", exc)
+            logger.warning("document ingest skip %s: %s", symbol, exc)
             docs_meta = []
 
         as_of = date.fromisoformat(bundle["as_of"]) if isinstance(bundle["as_of"], str) else bundle["as_of"]
@@ -363,7 +364,10 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                 pe_history=market.get("pe_history") or [],
                 pb_history=market.get("pb_history") or [],
                 provider=market.get("provider"),
-                payload={"sources": market.get("sources") or []},
+                payload={
+                    "sources": market.get("sources") or [],
+                    "price_history": market.get("price_history") or [],
+                },
             )
         )
 
@@ -1065,7 +1069,7 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                 "assessment_layer": readiness.layer,
             },
             "narrative": narrative_payload,
-            "market": {
+            "market_snapshot": {
                 "as_of": market_as_of_d.isoformat(),
                 "close": market.get("close"),
                 "pe_ttm": market.get("pe_ttm"),
@@ -1073,7 +1077,9 @@ async def run_analysis_pipeline(session: AsyncSession, run_id: uuid.UUID) -> Non
                 "eps": market.get("eps"),
                 "bps": market.get("bps"),
                 "provider": market.get("provider"),
+                "pe_history": market.get("pe_history") or [],
             },
+            "price_history": market.get("price_history") or [],
             "assumption_set_id": assumption_id,
             "dcf_assumption_set_id": dcf_assumption_id,
             "missing_fields": missing,

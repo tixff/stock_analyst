@@ -29,6 +29,7 @@ def load_us_company_bundle(
         raise ValueError(f"DATA_INSUFFICIENT: no US fixture for {sym}")
 
     attempts: list[dict[str, Any]] = []
+    incomplete: tuple[str, dict[str, Any]] | None = None
     for name, fn in (("sec_edgar", fetch_sec_financial), ("yfinance", fetch_yfinance_financial)):
         try:
             live = fn(sym)
@@ -36,16 +37,27 @@ def load_us_company_bundle(
             logger.warning("US financial %s %s: %s", name, sym, exc)
             attempts.append({"name": name, "ok": False, "error": str(exc)[:200]})
             continue
-        if live and live.get("statements"):
-            live = dict(live)
+        if not live or not live.get("statements"):
+            attempts.append({"name": name, "ok": False, "error": "empty_or_insufficient"})
+            continue
+        live = dict(live)
+        live.setdefault("currency", "USD")
+        meta = dict(live.get("meta") or {})
+        meta["market"] = "US"
+        meta["currency"] = "USD"
+        live["meta"] = meta
+        if not live.get("missing_fields"):
             live["provider_attempts"] = attempts + [{"name": name, "ok": True}]
-            live.setdefault("currency", "USD")
-            meta = dict(live.get("meta") or {})
-            meta["market"] = "US"
-            meta["currency"] = "USD"
-            live["meta"] = meta
             return live
-        attempts.append({"name": name, "ok": False, "error": "empty_or_insufficient"})
+        if incomplete is None:
+            incomplete = (name, live)
+        miss = ",".join(live.get("missing_fields") or [])
+        attempts.append({"name": name, "ok": False, "error": f"missing:{miss}"[:200]})
+
+    if incomplete is not None:
+        name, live = incomplete
+        live["provider_attempts"] = attempts + [{"name": name, "ok": True, "degraded": True}]
+        return live
 
     detail = "; ".join(f"{a['name']}={a.get('error')}" for a in attempts)
     raise ValueError(f"DATA_INSUFFICIENT: live fetch failed for {sym} ({detail})")

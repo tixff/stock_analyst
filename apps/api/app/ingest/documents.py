@@ -5,8 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import uuid
 from datetime import date
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +42,35 @@ def _load_fixture(symbol: str) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+class _HtmlTextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._skip = 0
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in {"script", "style", "noscript"} or t.endswith(":hidden"):
+            self._skip += 1
+        elif t in {"p", "div", "tr", "h1", "h2", "h3", "h4", "li", "br", "table"}:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in {"script", "style", "noscript"} or t.endswith(":hidden"):
+            if self._skip:
+                self._skip -= 1
+        elif t in {"p", "div", "tr", "h1", "h2", "h3", "h4", "li"}:
+            self.parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip:
+            return
+        text = data.strip()
+        if text:
+            self.parts.append(text)
+
+
 def extract_pdf_pages(data: bytes) -> list[dict[str, Any]]:
     from pypdf import PdfReader
     from io import BytesIO
@@ -57,24 +88,144 @@ def extract_pdf_pages(data: bytes) -> list[dict[str, Any]]:
     return pages
 
 
-def download_pdf(url: str, *, timeout: float = 60.0) -> bytes | None:
+def extract_html_chunks(data: bytes, *, chunk_size: int = 4000, max_chunks: int = 80) -> list[dict[str, Any]]:
+    text = data.decode("utf-8", errors="ignore")
+    parser = _HtmlTextExtractor()
+    try:
+        parser.feed(text)
+        parser.close()
+    except Exception:  # noqa: BLE001
+        blob = re.sub(r"<[^>]+>", " ", text)
+    else:
+        blob = " ".join(parser.parts)
+    lines = [ln.strip() for ln in blob.splitlines() if ln.strip()]
+    kept: list[str] = []
+    for ln in lines:
+        if ln.startswith("http://") or ln.startswith("https://"):
+            continue
+        if "fasb.org" in ln or "xbrl.org" in ln:
+            continue
+        if "sec.gov" in ln and " " not in ln:
+            continue
+        if re.match(r"^\d{10}\b", ln):
+            continue
+        tokens = ln.split()
+        if sum(1 for w in tokens if ":" in w) >= 2:
+            continue
+        letters = sum(ch.isalpha() for ch in ln)
+        cjk = sum(1 for ch in ln if "\u4e00" <= ch <= "\u9fff")
+        if cjk < 8 and letters < 12 and " " not in ln:
+            continue
+        kept.append(ln)
+    blob = re.sub(r"[ \t]+", " ", "\n".join(kept))
+    lower = blob.lower()
+    for marker in ("item 4.", "information on the company", "item 5.", "business overview"):
+        idx = lower.find(marker)
+        if idx >= 800:
+            blob = blob[idx:]
+            break
+    chunks: list[dict[str, Any]] = []
+    if not blob:
+        return chunks
+    limit = min(len(blob), chunk_size * max_chunks)
+    for i, start in enumerate(range(0, limit, chunk_size), start=1):
+        piece = blob[start : start + chunk_size].strip()
+        if piece:
+            chunks.append({"page": i, "text": piece[:8000]})
+    return chunks
+
+
+def _filing_headers(url: str) -> dict[str, str]:
+    if "sec.gov" in url.lower():
+        settings = get_settings()
+        ua = getattr(settings, "sec_user_agent", None) or "StockAnalyst/0.11 (local; research@example.com)"
+        return {
+            "User-Agent": ua,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Encoding": "gzip, deflate",
+        }
+    return {"User-Agent": "Mozilla/5.0 stock-analyst-research"}
+
+
+def download_filing(url: str, *, timeout: float = 90.0) -> tuple[bytes | None, str]:
+    """Return (body, kind) where kind is pdf | html | unknown."""
     try:
         with httpx.Client(timeout=timeout, follow_redirects=True) as client:
-            resp = client.get(
-                url,
-                headers={"User-Agent": "Mozilla/5.0 stock-analyst-research"},
-            )
+            resp = client.get(url, headers=_filing_headers(url))
             resp.raise_for_status()
-            if "pdf" not in (resp.headers.get("content-type") or "").lower() and not url.lower().endswith(
-                ".pdf"
+            body = resp.content
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if body.startswith(b"%PDF") or "pdf" in ctype or url.lower().endswith(".pdf"):
+                return body, "pdf"
+            if (
+                "html" in ctype
+                or url.lower().endswith((".htm", ".html"))
+                or body.lstrip()[:32].lower().startswith((b"<!doctype", b"<html", b"<document"))
             ):
-                # still accept if body looks like pdf
-                if not resp.content.startswith(b"%PDF"):
-                    return None
-            return resp.content
+                return body, "html"
+            return body, "unknown"
     except Exception as exc:  # noqa: BLE001
-        logger.warning("pdf download failed %s: %s", url, exc)
+        logger.warning("filing download failed %s: %s", url, exc)
+        return None, "unknown"
+
+
+def download_pdf(url: str, *, timeout: float = 60.0) -> bytes | None:
+    body, kind = download_filing(url, timeout=timeout)
+    if kind == "pdf":
+        return body
+    return None
+
+
+def _prefer_document(rows: list[Document]) -> Document:
+    def key(row: Document) -> tuple:
+        created = row.created_at
+        ts = created.timestamp() if created is not None else 0.0
+        return (
+            row.extract_status == "ok",
+            bool(row.excerpt or row.text_preview),
+            ts,
+        )
+
+    return max(rows, key=key)
+
+
+async def _existing_document(
+    session: AsyncSession,
+    symbol: str,
+    *,
+    content_hash: str | None,
+    source_uri: str | None,
+) -> Document | None:
+    rows: list[Document] = []
+    if content_hash:
+        rows = list(
+            (
+                await session.execute(
+                    select(Document).where(
+                        Document.symbol == symbol,
+                        Document.content_hash == content_hash,
+                    )
+                )
+            ).scalars()
+        )
+    if not rows and source_uri:
+        rows = list(
+            (
+                await session.execute(
+                    select(Document).where(
+                        Document.symbol == symbol,
+                        Document.source_uri == source_uri,
+                    )
+                )
+            ).scalars()
+        )
+    if not rows:
         return None
+    keep = _prefer_document(rows)
+    for extra in rows:
+        if extra.id != keep.id:
+            await session.delete(extra)
+    return keep
 
 
 def _preview(chunks: list[dict[str, Any]], limit: int = 1200) -> str:
@@ -172,6 +323,29 @@ async def ensure_documents_for_symbol(
         reports = list_hkex_annual_reports(sym, limit=max_reports)
     else:
         reports = list_annual_reports(sym, limit=max_reports)
+    if not reports:
+        existing_rows = list(
+            (
+                await session.execute(
+                    select(Document)
+                    .where(Document.symbol == sym, Document.source_uri.isnot(None))
+                    .order_by(Document.created_at.desc())
+                    .limit(max_reports)
+                )
+            ).scalars()
+        )
+        for row in existing_rows:
+            reports.append(
+                {
+                    "title": row.title,
+                    "as_of": row.as_of.isoformat() if row.as_of else None,
+                    "pdf_url": row.source_uri,
+                    "source_uri": row.source_uri,
+                    "provider": row.provider or "filings",
+                }
+            )
+        if not reports:
+            logger.warning("no annual reports listed for %s (%s)", sym, mkt)
     store = get_object_store()
     for rep in reports:
         pdf_url = rep.get("pdf_url") or rep.get("source_uri")
@@ -193,17 +367,21 @@ async def ensure_documents_for_symbol(
         source_uri = pdf_url
 
         if pdf_url:
-            raw = download_pdf(pdf_url)
+            raw, kind = download_filing(pdf_url)
             if raw:
                 content_hash = hashlib.sha256(raw).hexdigest()
-                key = f"annual/{sym.replace('.', '_')}/{content_hash[:16]}.pdf"
+                ext = "pdf" if kind == "pdf" else "html" if kind == "html" else "bin"
+                key = f"annual/{sym.replace('.', '_')}/{content_hash[:16]}.{ext}"
                 try:
                     storage_uri = store.put_bytes(key, raw)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("object put failed: %s", exc)
                     storage_uri = None
                 try:
-                    pages = extract_pdf_pages(raw)
+                    if kind == "pdf":
+                        pages = extract_pdf_pages(raw)
+                    else:
+                        pages = extract_html_chunks(raw)
                     chunks = [
                         {
                             "page": p["page"],
@@ -219,24 +397,14 @@ async def ensure_documents_for_symbol(
                     page_count = len(pages)
                     extract_status = "ok" if chunks else "failed"
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("pdf extract failed: %s", exc)
+                    logger.warning("filing extract failed: %s", exc)
                     extract_status = "failed"
             else:
                 extract_status = "failed"
         else:
             extract_status = "failed"
 
-        # dedupe by hash or title+date
-        existing = None
-        if content_hash:
-            existing = (
-                await session.execute(
-                    select(Document).where(
-                        Document.symbol == sym,
-                        Document.content_hash == content_hash,
-                    )
-                )
-            ).scalar_one_or_none()
+        existing = await _existing_document(session, sym, content_hash=content_hash, source_uri=source_uri)
         if existing is None:
             doc = Document(
                 id=uuid.uuid4(),
@@ -263,6 +431,8 @@ async def ensure_documents_for_symbol(
             existing.page_count = page_count or existing.page_count
             existing.extract_status = extract_status
             existing.source_uri = source_uri or existing.source_uri
+            existing.content_hash = content_hash or existing.content_hash
+            existing.title = title[:500] or existing.title
             doc_id = str(existing.id)
 
         out.append(

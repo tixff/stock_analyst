@@ -50,6 +50,10 @@ SEED_CIK: dict[str, int] = {
     "ADBE": 796343,
     "HPQ": 47217,
     "DELL": 1571996,
+    "NTES": 1110646,
+    "JD": 1543151,
+    "BIDU": 1329099,
+    "BILI": 1723690,
 }
 
 REVENUE_TAGS = (
@@ -60,7 +64,12 @@ REVENUE_TAGS = (
 )
 OPEX_COST_TAGS = ("CostOfGoodsAndServicesSold", "CostOfRevenue", "CostOfGoodsSold")
 OP_PROFIT_TAGS = ("OperatingIncomeLoss",)
-NI_TAGS = ("NetIncomeLoss", "ProfitLoss")
+# Prefer parent NI; ProfitLoss includes NCI but is what many ADRs tag after ~2017.
+NI_TAGS = (
+    "NetIncomeLoss",
+    "NetIncomeLossAvailableToCommonStockholdersBasic",
+    "ProfitLoss",
+)
 OCF_TAGS = ("NetCashProvidedByUsedInOperatingActivities",)
 CAPEX_TAGS = ("PaymentsToAcquirePropertyPlantAndEquipment",)
 ASSETS_TAGS = ("Assets",)
@@ -144,7 +153,22 @@ def cik_padded(cik: int) -> str:
     return f"{int(cik):010d}"
 
 
+def _period_year(row: dict[str, Any]) -> int | None:
+    """Fiscal period year: period end, not the filing's `fy` (comparatives share fy)."""
+    end = str(row.get("end") or "")
+    if len(end) >= 4 and end[:4].isdigit():
+        return int(end[:4])
+    fy = row.get("fy")
+    if fy is None:
+        return None
+    try:
+        return int(fy)
+    except (TypeError, ValueError):
+        return None
+
+
 def _fy_usd(concept: dict[str, Any] | None) -> dict[int, float]:
+    """Annual USD (or USD/*) series keyed by period-end year; latest filing wins."""
     if not concept:
         return {}
     units = concept.get("units") or {}
@@ -156,33 +180,38 @@ def _fy_usd(concept: dict[str, Any] | None) -> dict[int, float]:
                 break
     if not rows:
         return {}
-    out: dict[int, float] = {}
+    best: dict[int, tuple[str, float]] = {}
     for r in rows:
         if not isinstance(r, dict):
             continue
         fp = str(r.get("fp") or "")
         if fp and fp != "FY":
             continue
-        fy = r.get("fy")
-        if fy is None:
-            end = str(r.get("end") or "")
-            if len(end) >= 4 and end[:4].isdigit():
-                fy = int(end[:4])
-        if fy is None:
+        form = str(r.get("form") or "")
+        if form.endswith("Q") or form in {"10-Q", "10-Q/A"}:
+            continue
+        year = _period_year(r)
+        if year is None:
             continue
         try:
-            out[int(fy)] = float(r["val"])
+            val = float(r["val"])
         except (TypeError, ValueError, KeyError):
             continue
-    return out
+        filed = str(r.get("filed") or "")
+        prev = best.get(year)
+        if prev is None or filed >= prev[0]:
+            best[year] = (filed, val)
+    return {year: pair[1] for year, pair in best.items()}
 
 
 def _first_series(gaap: dict[str, Any], tags: tuple[str, ...]) -> dict[int, float]:
+    """Merge tags in order: earlier tags win, later tags fill missing years."""
+    out: dict[int, float] = {}
     for tag in tags:
         series = _fy_usd(gaap.get(tag))
-        if series:
-            return series
-    return {}
+        for year, val in series.items():
+            out.setdefault(year, val)
+    return out
 
 
 def statements_from_companyfacts(facts: dict[str, Any]) -> list[dict[str, Any]]:

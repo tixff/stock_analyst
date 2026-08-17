@@ -247,6 +247,46 @@ class RiskReportPage(BaseModel):
     disclaimer: str = "内容仅供研究学习，不构成投资建议。"
 
 
+class PriceBar(BaseModel):
+    date: str
+    close: float
+    open: float | None = None
+    high: float | None = None
+    low: float | None = None
+    volume: float | None = None
+
+
+class PriceHistoryView(BaseModel):
+    symbol: str
+    range: str = "2y"
+    as_of: str | None = None
+    currency: str | None = None
+    market: str | None = None
+    provider: str | None = None
+    live: bool = True
+    points: list[PriceBar] = Field(default_factory=list)
+
+
+class IndexQuoteView(BaseModel):
+    id: str
+    name: str
+    symbol: str
+    last: float | None = None
+    prev_close: float | None = None
+    change: float | None = None
+    change_pct: float | None = None
+    pe_ttm: float | None = None
+    currency: str | None = None
+    as_of: str | None = None
+    provider: str | None = None
+    points: list[PriceBar] = Field(default_factory=list)
+
+
+class MarketOverviewView(BaseModel):
+    as_of: str
+    indices: list[IndexQuoteView] = Field(default_factory=list)
+
+
 class DashboardView(BaseModel):
     symbol: str
     name: str
@@ -279,6 +319,10 @@ class DashboardView(BaseModel):
     upside_bull: float | None = None
     pe_percentile: float | None = None
     pb_percentile: float | None = None
+    pe_ttm: float | None = None
+    pb: float | None = None
+    eps: float | None = None
+    pe_history: list[dict[str, Any]] = Field(default_factory=list)
     assumption_set_id: str | None = None
     why_track: list[dict[str, Any]] = Field(default_factory=list)
     why_wait: list[dict[str, Any]] = Field(default_factory=list)
@@ -304,6 +348,8 @@ class DashboardView(BaseModel):
     sources: list[str] = Field(default_factory=list)
     fixture_fallback: bool = False
     missing_fields: list[str] = Field(default_factory=list)
+    price_history: list[PriceBar] = Field(default_factory=list)
+    price_history_provider: str | None = None
     disclaimer: str = "内容仅供研究学习，不构成投资建议。"
 
 

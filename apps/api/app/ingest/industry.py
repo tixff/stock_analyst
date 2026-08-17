@@ -56,6 +56,7 @@ SEED_INDUSTRY: dict[str, dict[str, str]] = {
     "00700.HK": {"industry": "互联网", "industry_code": "hk_internet"},
     "09988.HK": {"industry": "互联网", "industry_code": "hk_internet"},
     "03690.HK": {"industry": "互联网", "industry_code": "hk_internet"},
+    "09999.HK": {"industry": "互联网", "industry_code": "hk_internet"},
     "01810.HK": {"industry": "消费电子", "industry_code": "hk_consumer_elec"},
     "AAPL.US": {"industry": "消费电子", "industry_code": "us_tech_hw"},
     "HPQ.US": {"industry": "消费电子", "industry_code": "us_tech_hw"},
@@ -66,6 +67,7 @@ SEED_INDUSTRY: dict[str, dict[str, str]] = {
     "GOOGL.US": {"industry": "互联网", "industry_code": "us_internet"},
     "AMZN.US": {"industry": "互联网", "industry_code": "us_internet"},
     "META.US": {"industry": "互联网", "industry_code": "us_internet"},
+    "NTES.US": {"industry": "互联网", "industry_code": "us_internet"},
 }
 
 # Eastmoney industry boards pulled on force_refresh / admin sync (whitelist mode)

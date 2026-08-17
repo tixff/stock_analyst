@@ -14,7 +14,7 @@
 | AI 只解释 | Narrative 服务只消费结构化结果 + evidence，输出带 `claim_id` |
 | 结论可追溯 | Evidence Store 一等公民；前端默认「可下钻」 |
 | 情景优于单点 | 估值 API 永远返回 Bear/Base/Bull + assumption_set |
-| 评分是入口 | Score 可 drill-down；Thesis 独立组装，不被总分替代 |
+| 评分是入口 | Score 可 drill-down；投资逻辑（Thesis）独立组装，不被总分替代 |
 | 合规克制 | 观察结论由规则表映射；文案层禁荐股词库 |
 
 **技术偏好：** V1 用 **同步 API + 异步分析任务**；计算引擎与 Web 解耦；先把 Data + Calc 做厚，再叠 LLM。
@@ -68,7 +68,7 @@
 
 | 层 | 职责 | V1 形态 |
 |----|------|---------|
-| Presentation | 仪表盘、报告、证据抽屉、假设只读 | Next.js Web |
+| Presentation | 总览、报告、证据抽屉、假设（可复制编辑） | Next.js Web |
 | Application | 用例编排、任务状态、报告组装 | FastAPI + Worker |
 | Domain Engines | 财务/估值/评分/风险（可单测） | Python 包 `engines/` |
 | Narrative | LLM 抽取与解释，不改数字 | `services/narrative` |
@@ -102,15 +102,15 @@
 | 路由 | 页面 | 对应产品 |
 |------|------|----------|
 | `/` | 搜索入口（代码/公司名） | §2.1 输入 |
-| `/c/[symbol]` | **仪表盘**（一屏结论） | §2.2～2.4 |
+| `/c/[symbol]` | **总览**（一屏结论） | §2.2～2.4 |
 | `/c/[symbol]/report` | 深度报告（章节目录） | §2.5 |
-| `/c/[symbol]/report/[section]` | 单章（财务/估值/风险/Thesis…） | §2.5 |
+| `/c/[symbol]/report/[section]` | 单章（财务/质量/同业/估值/风险/逻辑） | §2.5 |
 | `/c/[symbol]/evidence/[claimId]` | 证据详情（可抽屉内嵌） | §10 |
-| `/c/[symbol]/assumptions` | 假设集（V1 只读） | §7.4 |
+| `/c/[symbol]/assumptions` | 假设（系统只读，可复制后按百分数编辑并重跑） | §7.4 |
 | `/runs/[runId]` | 分析任务进度 | §13 Job |
 | `/disclaimer` | 合规声明 | §14 |
 
-### 4.2 仪表盘组件树（V1 必做）
+### 4.2 总览组件树（V1 必做）
 
 ```text
 DashboardPage
@@ -173,7 +173,7 @@ DashboardPage
 ### 5.5 Narrative Service
 
 - 输入：**已计算**的 score/valuation/risk + evidence 片段（截断）  
-- 输出：商业摘要、Thesis 四块、风险说明文案；每句绑定 `evidence_ids`  
+- 输出：商业摘要、投资逻辑四块（上行/下行/兑现/证伪）、风险说明文案；每句绑定 `evidence_ids`  
 - 校验器：数字必须出现在输入结构化结果中，否则丢弃/降级  
 - V1：**单 Pipeline 内一步**，不做多 Agent 聊天
 
@@ -358,7 +358,7 @@ stock_analyst/
 |--------|----------|
 | **M1** | Ingest + Financial Engine + 财务质量页 + Evidence Drawer；单标的同步/短任务 |
 | **M2** | Valuation + Risk 引擎；仪表盘估值区；任务队列常态化 |
-| **M3** | Observation Rules + Dashboard 聚合 API + Thesis 骨架 Narrative |
+| **M3** | Observation Rules + Dashboard 聚合 API + 投资逻辑骨架 Narrative |
 | **M4** | 文档抽取增强、护城河/治理规则、同业对比读模型 |
 | **M5** | 跟踪 Job、完整 DCF、多市场 Provider、可选多专家编排 |
 

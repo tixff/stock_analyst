@@ -15,24 +15,95 @@ class DocChunk:
 
 
 BUSINESS_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "sells_what": ("主营业务", "主要产品", "产品与服务", "经营范围", "酱香", "白酒", "产品系列"),
-    "customers": ("客户", "经销商", "消费者", "下游", "销售渠道", "直销", "团购"),
-    "how_earns": ("营业收入", "销售收入", "盈利模式", "定价", "毛利率", "销售模式"),
-    "cost_drivers": ("营业成本", "原材料", "包装", "人工成本", "费用", "成本构成"),
-    "growth_drivers": ("增长", "扩产", "产能", "新品", "市场拓展", "直营", "数字化"),
-    "risks": ("风险因素", "风险提示", "可能面对的风险", "不确定性", "竞争风险", "政策风险"),
+    "sells_what": (
+        "主营业务",
+        "主要产品",
+        "产品与服务",
+        "经营范围",
+        "酱香",
+        "白酒",
+        "产品系列",
+        "business overview",
+        "our products",
+        "our services",
+        "online games",
+        "information on the company",
+    ),
+    "customers": (
+        "客户",
+        "经销商",
+        "消费者",
+        "下游",
+        "销售渠道",
+        "直销",
+        "团购",
+        "customers",
+        "our users",
+        "subscribers",
+        "advertisers",
+    ),
+    "how_earns": (
+        "营业收入",
+        "销售收入",
+        "盈利模式",
+        "定价",
+        "毛利率",
+        "销售模式",
+        "net revenues",
+        "we generate revenue",
+        "revenue model",
+        "monetiz",
+    ),
+    "cost_drivers": (
+        "营业成本",
+        "原材料",
+        "包装",
+        "人工成本",
+        "费用",
+        "成本构成",
+        "operating expenses",
+        "cost of revenues",
+        "cost of revenue",
+        "content costs",
+    ),
+    "growth_drivers": (
+        "增长",
+        "扩产",
+        "产能",
+        "新品",
+        "市场拓展",
+        "直营",
+        "数字化",
+        "growth strategy",
+        "we expanded",
+        "new products",
+        "expand our",
+    ),
+    "risks": (
+        "风险因素",
+        "风险提示",
+        "可能面对的风险",
+        "不确定性",
+        "竞争风险",
+        "政策风险",
+        "risk factors",
+        "item 3.d",
+        "we are subject to",
+    ),
 }
 
 SOFT_MOAT_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "brand": ("品牌", "商标", "知名度", "品牌价值", "国酒", "护城河"),
-    "network_effects": ("网络效应", "用户越多", "平台效应", "生态"),
-    "switching_costs": ("转换成本", "更换供应商", "粘性", "长期合作", "专用"),
-    "scarce_assets": ("稀缺", "特许", "牌照", "产地", "窖池", "不可复制", "配额"),
+    "brand": ("品牌", "商标", "知名度", "品牌价值", "国酒", "护城河", "trademark", "our brand", "brands"),
+    "network_effects": ("网络效应", "用户越多", "平台效应", "生态", "network effect", "platform effects"),
+    "switching_costs": ("转换成本", "更换供应商", "粘性", "长期合作", "专用", "switching cost", "user retention", "loyalty"),
+    "scarce_assets": ("稀缺", "特许", "牌照", "产地", "窖池", "不可复制", "配额", "intellectual property", "exclusive", "licenses"),
 }
 
 SHARE_PATTERNS = (
     re.compile(r"(?:市占率|市场份额|市场占有率)[^。；\n]{0,40}?(\d+(?:\.\d+)?)\s*%"),
     re.compile(r"(\d+(?:\.\d+)?)\s*%[^。；\n]{0,20}(?:市占率|市场份额|市场占有率)"),
+    re.compile(r"(?:market share|share of(?: the)? market)[^.%]{0,48}?(\d+(?:\.\d+)?)\s*%", re.I),
+    re.compile(r"(\d+(?:\.\d+)?)\s*%[^.]{0,28}market share", re.I),
 )
 
 QUESTION_LABELS = {
@@ -52,8 +123,16 @@ SOFT_LABELS = {
 }
 
 
+def _keyword_index(text: str, keyword: str) -> int:
+    if not keyword:
+        return -1
+    if keyword.isascii():
+        return text.lower().find(keyword.lower())
+    return text.find(keyword)
+
+
 def _snippet(text: str, keyword: str, radius: int = 80) -> str:
-    idx = text.find(keyword)
+    idx = _keyword_index(text, keyword)
     if idx < 0:
         return text[: min(len(text), radius * 2)].strip()
     start = max(0, idx - radius)
@@ -75,7 +154,7 @@ def find_keyword_hit(
         if not text:
             continue
         for kw in keywords:
-            if kw in text:
+            if _keyword_index(text, kw) >= 0:
                 return {
                     "keyword": kw,
                     "quote": _snippet(text, kw),

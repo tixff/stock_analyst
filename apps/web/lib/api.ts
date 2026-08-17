@@ -191,6 +191,10 @@ export type DashboardView = {
   upside_bull: number | null;
   pe_percentile: number | null;
   pb_percentile: number | null;
+  pe_ttm?: number | null;
+  pb?: number | null;
+  eps?: number | null;
+  pe_history?: { date: string; value: number }[];
   assumption_set_id: string | null;
   why_track: { text: string; claim_ids: string[] }[];
   why_wait: { text: string; claim_ids: string[] }[];
@@ -216,7 +220,29 @@ export type DashboardView = {
   sources: string[];
   fixture_fallback: boolean;
   missing_fields: string[];
+  price_history?: PriceBar[];
+  price_history_provider?: string | null;
   disclaimer: string;
+};
+
+export type PriceBar = {
+  date: string;
+  close: number;
+  open?: number | null;
+  high?: number | null;
+  low?: number | null;
+  volume?: number | null;
+};
+
+export type PriceHistoryView = {
+  symbol: string;
+  range: string;
+  as_of?: string | null;
+  currency?: string | null;
+  market?: string | null;
+  provider?: string | null;
+  live?: boolean;
+  points: PriceBar[];
 };
 
 export type PeerComparePage = {
@@ -274,6 +300,7 @@ export type QualityExtraPage = {
     overall: number | null;
     overall_raw?: number | null;
     display_suppressed?: boolean;
+    suppress_reason?: string | null;
     covered_weight: number;
     uncovered: string[];
     dimensions: {
@@ -367,6 +394,7 @@ export type RiskReportPage = {
   symbol: string;
   name: string;
   run_id: string;
+  data_as_of?: string | null;
   engine_version: string;
   status: string;
   risk: {
@@ -471,6 +499,31 @@ export function getDashboard(symbol: string, runId?: string) {
   return api<DashboardView>(`/v1/companies/${encodeURIComponent(symbol)}/dashboard${q}`);
 }
 
+export function getQuotes(symbol: string, range = "2y") {
+  return api<PriceHistoryView>(
+    `/v1/companies/${encodeURIComponent(symbol)}/quotes?range=${encodeURIComponent(range)}`
+  );
+}
+
+export type IndexQuote = {
+  id: string;
+  name: string;
+  symbol: string;
+  last: number | null;
+  prev_close?: number | null;
+  change: number | null;
+  change_pct: number | null;
+  pe_ttm?: number | null;
+  currency?: string | null;
+  as_of?: string | null;
+  provider?: string | null;
+  points?: { date: string; close: number }[];
+};
+
+export function getMarketIndices() {
+  return api<{ as_of: string; indices: IndexQuote[] }>("/v1/market/indices");
+}
+
 export function getValuation(symbol: string, runId?: string) {
   const q = runId ? `?run_id=${runId}` : "";
   return api<ValuationReportPage>(`/v1/companies/${encodeURIComponent(symbol)}/report/valuation${q}`);
@@ -538,6 +591,10 @@ export function patchAssumptionSet(
 
 export function getClaim(claimId: string) {
   return api<ClaimView>(`/v1/claims/${encodeURIComponent(claimId)}`);
+}
+
+export function getWatchlist() {
+  return api<WatchlistItemView[]>("/v1/watchlist");
 }
 
 export function addWatchlist(symbol: string) {

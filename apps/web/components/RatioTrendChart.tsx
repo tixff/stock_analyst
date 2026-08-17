@@ -44,15 +44,22 @@ export function RatioTrendChart({
   series,
   visibleIds,
   onToggle,
+  formatValue = formatPct,
+  hint,
+  paletteIds,
 }: {
   years: number[];
   series: RatioSeries[];
   visibleIds: Set<string>;
   onToggle: (metricId: string) => void;
+  formatValue?: (v: number) => string;
+  hint?: string;
+  paletteIds?: string[];
 }) {
   const [hoverYear, setHoverYear] = useState<number | null>(null);
 
   const ids = series.map((s) => s.metric_id);
+  const colorIds = paletteIds ?? ids;
   const visible = series.filter((s) => visibleIds.has(s.metric_id));
 
   const layout = useMemo(() => {
@@ -75,7 +82,8 @@ export function RatioTrendChart({
       const span = rawMax - rawMin || 0.08;
       yMin = rawMin - span * 0.12;
       yMax = rawMax + span * 0.12;
-      if (rawMin >= 0 && yMin > -0.02) yMin = Math.min(0, rawMin);
+      const pinZero = vals.every((v) => v >= 0 && v <= 1.5);
+      if (pinZero && rawMin >= 0 && yMin > -0.02) yMin = Math.min(0, rawMin);
     }
     if (yMax <= yMin) yMax = yMin + 0.1;
 
@@ -111,7 +119,7 @@ export function RatioTrendChart({
       <div className="ratio-chart__legend">
         {series.map((s) => {
           const on = visibleIds.has(s.metric_id);
-          const color = seriesColor(s.metric_id, ids);
+          const color = seriesColor(s.metric_id, colorIds);
           return (
             <button
               key={s.metric_id}
@@ -126,7 +134,9 @@ export function RatioTrendChart({
           );
         })}
       </div>
-      <p className="meta ratio-chart__hint">点击图例切换指标。默认展示毛利率、净利率、ROE 等可比比率。</p>
+      {hint !== "" && (
+        <p className="meta ratio-chart__hint">{hint ?? "点图例开关指标。同组比率共用坐标轴。"}</p>
+      )}
       <div
         className="ratio-chart__plot"
         onMouseLeave={() => setHoverYear(null)}
@@ -142,7 +152,7 @@ export function RatioTrendChart({
                 className="ratio-chart__grid"
               />
               <text x={pad.l - 8} y={yAt(t) + 4} className="ratio-chart__axis" textAnchor="end">
-                {formatPct(t)}
+                {formatValue(t)}
               </text>
             </g>
           ))}
@@ -152,7 +162,7 @@ export function RatioTrendChart({
             </text>
           ))}
           {visible.map((s) => {
-            const color = seriesColor(s.metric_id, ids);
+            const color = seriesColor(s.metric_id, colorIds);
             const pts = years
               .map((y) => {
                 const p = s.points.find((pt) => pt.fiscal_year === y);
@@ -202,9 +212,9 @@ export function RatioTrendChart({
             <div className="ratio-chart__tooltip-year">{hoverYear}</div>
             {hoverValues.map((row) => (
               <div key={row.id} className="ratio-chart__tooltip-row">
-                <span className="ratio-chart__swatch" style={{ background: seriesColor(row.id, ids) }} />
+                <span className="ratio-chart__swatch" style={{ background: seriesColor(row.id, colorIds) }} />
                 <span>{row.name}</span>
-                <strong>{row.value == null ? "—" : formatPct(row.value)}</strong>
+                <strong>{row.value == null ? "—" : formatValue(row.value)}</strong>
               </div>
             ))}
           </div>

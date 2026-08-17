@@ -76,3 +76,38 @@ def test_business_insufficient_without_docs():
     b = compute_business(has_document_excerpt=False, document_count=0, revenue_avg=1e11)
     assert b.confidence == "insufficient_data"
     assert any("缺年报" in c.text for c in b.claims)
+
+
+def test_english_20f_keywords_hit_critical_questions():
+    raw = [
+        {
+            "page": 1,
+            "text": "Item 4. Information on the Company — Business Overview. We operate online games.",
+            "source_uri": "https://www.sec.gov/ntes-20f.htm",
+        },
+        {
+            "page": 2,
+            "text": (
+                "Our customers and subscribers pay for services. Net revenues were $16 billion. "
+                "Operating expenses increased. Risk Factors: we are subject to competition. "
+                "Our trademark portfolio and network effect from the platform. "
+                "Loyalty programs support user retention. Intellectual property and exclusive licenses."
+            ),
+            "source_uri": "https://www.sec.gov/ntes-20f.htm",
+        },
+    ]
+    hits = match_business_checklist(chunks_from_dicts(raw))
+    assert hits["sells_what"]
+    assert hits["customers"]
+    assert hits["how_earns"]
+    assert hits["risks"]
+    b = compute_business(document_chunks=raw, document_count=1)
+    assert b.confidence != "insufficient_data"
+    assert b.subscores.get("critical_ok") == 1.0
+    m = compute_moat(
+        [_series("gross_margin", [0.5, 0.52, 0.54]), _series("roe", [0.2, 0.21, 0.22])],
+        document_chunks=raw,
+    )
+    assert m.score is not None
+    assert m.subscores.get("doc_evidence_count", 0) >= 1
+

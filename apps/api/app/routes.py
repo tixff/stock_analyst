@@ -32,6 +32,10 @@ from stock_schemas import (
     PeerComparePage,
     PeerRowView,
     PipelineStep,
+    PriceBar,
+    PriceHistoryView,
+    IndexQuoteView,
+    MarketOverviewView,
     QualityExtraPage,
     RadarItemView,
     RiskReportPage,
@@ -424,6 +428,28 @@ async def get_dashboard(
         upside_bull=(by_sc.get("bull") or {}).get("upside_vs_price"),
         pe_percentile=val.get("pe_percentile"),
         pb_percentile=val.get("pb_percentile"),
+        pe_ttm=val.get("current_pe")
+        or (
+            (payload.get("market_snapshot") or {}).get("pe_ttm")
+            if isinstance(payload.get("market_snapshot"), dict)
+            else None
+        ),
+        pb=val.get("current_pb")
+        or (
+            (payload.get("market_snapshot") or {}).get("pb")
+            if isinstance(payload.get("market_snapshot"), dict)
+            else None
+        ),
+        eps=(
+            (payload.get("market_snapshot") or {}).get("eps")
+            if isinstance(payload.get("market_snapshot"), dict)
+            else None
+        ),
+        pe_history=list(
+            ((payload.get("market_snapshot") or {}).get("pe_history") or [])
+            if isinstance(payload.get("market_snapshot"), dict)
+            else []
+        ),
         assumption_set_id=payload.get("assumption_set_id") or run.assumption_set_id,
         why_track=_scrub_bullets(narrative.get("why_track")),
         why_wait=_scrub_bullets(narrative.get("why_wait")),
@@ -449,6 +475,98 @@ async def get_dashboard(
         sources=list(payload.get("sources") or []),
         fixture_fallback=bool(payload.get("fixture_fallback")),
         missing_fields=list(payload.get("missing_fields") or []),
+        price_history=_price_bars(_payload_price_history(payload)),
+        price_history_provider=payload.get("market_provider")
+        or (
+            (payload.get("market_snapshot") or {}).get("provider")
+            if isinstance(payload.get("market_snapshot"), dict)
+            else None
+        ),
+    )
+
+
+def _payload_price_history(payload: dict) -> list | None:
+    hist = payload.get("price_history")
+    if isinstance(hist, list):
+        return hist
+    for key in ("market_snapshot", "market"):
+        block = payload.get(key)
+        if isinstance(block, dict) and isinstance(block.get("price_history"), list):
+            return block["price_history"]
+    return []
+
+
+def _price_bars(raw: list | None) -> list[PriceBar]:
+    out: list[PriceBar] = []
+    for row in raw or []:
+        if not isinstance(row, dict) or row.get("close") is None or not row.get("date"):
+            continue
+        try:
+            out.append(PriceBar(**{k: row.get(k) for k in ("date", "close", "open", "high", "low", "volume")}))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _document_view(r: Document) -> DocumentView:
+    return DocumentView(
+        id=str(r.id),
+        doc_type=r.doc_type,
+        title=r.title,
+        source_uri=r.source_uri,
+        storage_uri=r.storage_uri,
+        as_of=r.as_of.isoformat() if r.as_of else None,
+        extract_status=r.extract_status,
+        page_count=r.page_count,
+        provider=r.provider,
+        excerpt=(r.excerpt or r.text_preview or None),
+    )
+
+
+def _unique_document_views(docs: list[DocumentView]) -> list[DocumentView]:
+    by_key: dict[str, DocumentView] = {}
+    order: list[str] = []
+    for d in docs:
+        key = d.source_uri or d.id or d.title or str(len(order))
+        prev = by_key.get(key)
+        if prev is None:
+            by_key[key] = d
+            order.append(key)
+            continue
+        if d.extract_status == "ok" and prev.extract_status != "ok":
+            by_key[key] = d
+    return [by_key[k] for k in order]
+
+
+@router.get("/companies/{symbol}/quotes", response_model=PriceHistoryView)
+def get_quotes(
+    symbol: str,
+    range: str = Query("2y", description="1mo | 3mo | 6mo | 1y | 2y | 5y | 10y | max"),
+) -> PriceHistoryView:
+    from app.ingest.quotes import VALID_RANGES, fetch_price_quotes
+
+    key = range if range in VALID_RANGES else "2y"
+    payload = fetch_price_quotes(symbol, key)
+    return PriceHistoryView(
+        symbol=payload["symbol"],
+        range=payload["range"],
+        as_of=payload.get("as_of"),
+        currency=payload.get("currency"),
+        market=payload.get("market"),
+        provider=payload.get("provider"),
+        live=True,
+        points=_price_bars(payload.get("points")),
+    )
+
+
+@router.get("/market/indices", response_model=MarketOverviewView)
+def get_market_indices() -> MarketOverviewView:
+    from app.ingest.indices import fetch_fixed_indices
+
+    rows = fetch_fixed_indices()
+    return MarketOverviewView(
+        as_of=date_cls.today().isoformat(),
+        indices=[IndexQuoteView(**row) for row in rows],
     )
 
 
@@ -564,10 +682,10 @@ async def get_thesis_report(
     obs = payload.get("observation") or {}
     thesis = narrative.get("thesis") or {}
     titles = {
-        "bull": "Bull Thesis",
-        "bear": "Bear Thesis",
-        "what_must_go_right": "What Must Go Right",
-        "what_would_change_my_mind": "What Would Change My Mind",
+        "bull": "上行逻辑",
+        "bear": "下行逻辑",
+        "what_must_go_right": "兑现条件",
+        "what_would_change_my_mind": "证伪条件",
     }
     sections = [
         ThesisSectionView(key=k, title=titles[k], bullets=_scrub_bullets(thesis.get(k)))
@@ -654,6 +772,21 @@ async def get_quality_extra_report(
         if c.section in ("moat", "business", "governance", "persistence", "competition")
     ]
     competition_raw = payload.get("competition") or {}
+    doc_views = _unique_document_views(
+        [DocumentView(**d) for d in (payload.get("documents_meta") or [])]
+    )
+    if not doc_views:
+        rows = list(
+            (
+                await db.execute(
+                    select(Document)
+                    .where(Document.symbol == sym)
+                    .order_by(Document.created_at.desc())
+                    .limit(20)
+                )
+            ).scalars()
+        )
+        doc_views = _unique_document_views([_document_view(r) for r in rows])
     return QualityExtraPage(
         symbol=run.symbol,
         name=payload.get("company_name") or run.symbol,
@@ -675,7 +808,7 @@ async def get_quality_extra_report(
             uncovered=list(inv.get("uncovered") or []),
             dimensions=list(inv.get("dimensions") or []),
         ),
-        documents=[DocumentView(**d) for d in (payload.get("documents_meta") or [])],
+        documents=doc_views,
         claims=claims,
     )
 
@@ -696,21 +829,7 @@ async def list_company_documents(
             )
         ).scalars()
     )
-    return [
-        DocumentView(
-            id=str(r.id),
-            doc_type=r.doc_type,
-            title=r.title,
-            source_uri=r.source_uri,
-            storage_uri=r.storage_uri,
-            as_of=r.as_of.isoformat() if r.as_of else None,
-            extract_status=r.extract_status,
-            page_count=r.page_count,
-            provider=r.provider,
-            excerpt=(r.excerpt or r.text_preview or None),
-        )
-        for r in rows
-    ]
+    return [_document_view(r) for r in rows]
 
 
 @router.post("/admin/sync-industry")

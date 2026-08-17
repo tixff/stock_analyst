@@ -23,40 +23,42 @@ export function EvidenceDrawer({
         <h2>证据链</h2>
         <p>{claim.text}</p>
         <p className="meta">
-          claim_id: {claim.claim_id}
-          <br />
-          confidence: {claim.confidence}
+          置信度 <span className={`badge ${claim.confidence}`}>{claim.confidence}</span>
         </p>
+        <p className="faint">{claim.claim_id}</p>
 
         {claim.calc_trace && (
           <>
             <h3 className="section-title">计算公式</h3>
             <p>{claim.calc_trace.formula}</p>
-            <h3 className="section-title">calc_trace</h3>
-            <pre>{JSON.stringify(claim.calc_trace, null, 2)}</pre>
+            <details>
+              <summary>calc_trace JSON</summary>
+              <pre>{JSON.stringify(claim.calc_trace, null, 2)}</pre>
+            </details>
           </>
         )}
 
         <h3 className="section-title">Evidence</h3>
         {claim.evidences.length === 0 && <p className="meta">无附加证据对象</p>}
         {claim.evidences.map((e) => (
-          <div key={e.evidence_id} style={{ marginBottom: "1rem" }}>
+          <div key={e.evidence_id} className="status-card" style={{ marginBottom: "0.75rem" }}>
             <p className="meta">
-              {e.evidence_id} · {e.kind}
+              {e.kind}
               {e.provider ? ` · ${e.provider}` : ""}
               {e.page != null ? ` · p.${e.page}` : ""}
             </p>
             {e.source_uri && (
               <p className="meta">
-                source: <a href={e.source_uri}>{e.source_uri}</a>
+                <a href={e.source_uri} target="_blank" rel="noreferrer">
+                  {e.source_uri}
+                </a>
               </p>
             )}
-            {typeof e.payload?.quote === "string" && (
-              <blockquote style={{ borderLeft: "3px solid #ccc", paddingLeft: "0.75rem" }}>
-                {e.payload.quote}
-              </blockquote>
-            )}
-            <pre>{JSON.stringify(e.payload, null, 2)}</pre>
+            {typeof e.payload?.quote === "string" && <blockquote>{e.payload.quote}</blockquote>}
+            <details>
+              <summary>payload JSON</summary>
+              <pre>{JSON.stringify(e.payload, null, 2)}</pre>
+            </details>
           </div>
         ))}
       </aside>

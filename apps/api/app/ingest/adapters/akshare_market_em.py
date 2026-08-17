@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 from app.ingest.adapters.canonical import to_float
+from app.ingest.adapters.price_history import bars_from_em_df
 from app.ingest.fixtures import normalize_symbol
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,7 @@ def fetch_akshare_market_em(symbol: str) -> dict[str, Any] | None:
         "total_shares": shares,
         "pe_history": pe_hist,
         "pb_history": pb_hist,
+        "price_history": bars_from_em_df(df),
         "provider": "akshare_em",
         "sources": ["akshare", "eastmoney_value"],
         "missing_fields": missing,

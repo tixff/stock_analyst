@@ -1,9 +1,11 @@
 export default function DisclaimerPage() {
   return (
     <div>
-      <h1 className="section-title" style={{ marginTop: 0 }}>
-        免责声明
-      </h1>
+      <header className="page-header">
+        <div>
+          <h1 className="page-header__title">免责声明</h1>
+        </div>
+      </header>
       <div className="disclaimer">
         <p>
           本平台输出的评分、估值情景、风险提示与文字叙述仅供研究与学习使用，

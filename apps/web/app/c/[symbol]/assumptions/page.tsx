@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AnalysisProgress } from "@/components/AnalysisProgress";
+import { PageHeader } from "@/components/PageHeader";
+import { ReportNav } from "@/components/ReportNav";
+import { StatusCard } from "@/components/StatusCard";
 import {
   cloneAssumptionSet,
   createAnalysis,
@@ -11,6 +15,69 @@ import {
   patchAssumptionSet,
   type AssumptionSetView,
 } from "@/lib/api";
+import { pct } from "@/lib/format";
+
+const EXIT_PE_MODES = [
+  { id: "percentile_25", label: "历史 25% 分位" },
+  { id: "median", label: "历史中位" },
+  { id: "percentile_75", label: "历史 75% 分位" },
+] as const;
+
+function scenarioName(name: string) {
+  if (name === "bear") return "悲观";
+  if (name === "base") return "基准";
+  if (name === "bull") return "乐观";
+  return name;
+}
+
+function kindLabel(kind: string) {
+  if (kind === "dcf") return "现金流折现";
+  if (kind === "exit_pe") return "退出 PE";
+  return kind;
+}
+
+function exitPeLabel(mode?: string | null) {
+  return EXIT_PE_MODES.find((m) => m.id === mode)?.label || mode || "—";
+}
+
+function methodLabel(s?: string | null) {
+  if (!s) return null;
+  if (s === "FCFF↔WACC") return "自由现金流 / WACC";
+  return s;
+}
+
+function PctField({
+  value,
+  onChange,
+  readonly,
+  step = 0.1,
+  nullable = false,
+}: {
+  value: number | null | undefined;
+  onChange: (n: number | null) => void;
+  readonly: boolean;
+  step?: number;
+  nullable?: boolean;
+}) {
+  if (readonly) {
+    return <span>{value == null ? (nullable ? "自动" : "—") : pct(value)}</span>;
+  }
+  return (
+    <label className="pct-field">
+      <input
+        type="number"
+        step={step}
+        placeholder={nullable ? "自动" : undefined}
+        value={value == null ? "" : Number((value * 100).toFixed(2))}
+        onChange={(e) => {
+          const raw = e.target.value;
+          onChange(raw === "" ? null : Number(raw) / 100);
+        }}
+      />
+      <span>%</span>
+    </label>
+  );
+}
 
 export default function AssumptionsPage() {
   const params = useParams<{ symbol: string }>();
@@ -21,6 +88,8 @@ export default function AssumptionsPage() {
   const [draft, setDraft] = useState<AssumptionSetView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingRunId, setPendingRunId] = useState<string | null>(null);
+  const [doneRunId, setDoneRunId] = useState<string | null>(null);
 
   async function reload(selectId?: string) {
     const list = await listAssumptionSets();
@@ -89,66 +158,179 @@ export default function AssumptionsPage() {
           ? { dcf_assumption_set_id: draft.assumption_set_id }
           : { assumption_set_id: draft.assumption_set_id };
       const r = await createAnalysis(symbol, true, body);
-      router.push(`/runs/${r.run_id}`);
+      setPendingRunId(r.run_id);
+      setDoneRunId(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "重跑失败");
       setBusy(false);
     }
   }
 
-  function updateScenario(i: number, field: string, value: number | null) {
+  function updateScenario(i: number, field: string, value: number | string | null) {
     if (!draft) return;
-    const scenarios = draft.scenarios.map((s, idx) =>
-      idx === i ? { ...s, [field]: value } : s
-    );
+    const scenarios = draft.scenarios.map((s, idx) => (idx === i ? { ...s, [field]: value } : s));
     setDraft({ ...draft, scenarios });
   }
 
   if (error && !draft) return <p className="error">{error}</p>;
-  if (!draft) return <p className="meta">加载假设集…</p>;
+  if (!draft) return <p className="meta">加载假设…</p>;
+
+  const exitSets = sets.filter((s) => s.kind !== "dcf");
+  const dcfSets = sets.filter((s) => s.kind === "dcf");
+  const valuationHref = `/c/${encodeURIComponent(symbol)}/report/valuation`;
 
   return (
     <div>
-      <p className="meta">
-        <Link href={`/c/${encodeURIComponent(symbol)}`}>返回仪表盘</Link>
-      </p>
-      <h1 className="section-title">假设集（V1.1 可编辑）</h1>
+      <PageHeader title={symbol} subtitle="假设" />
+      <ReportNav symbol={symbol} />
+
+      <section className="fin-hero fin-hero--solo">
+        <div>
+          <div className="label">怎么用</div>
+          <p className="meta">
+            系统自带两套假设（退出 PE、现金流折现）只读。复制一份后可改增速、利润率和折现率，再点「用此假设重新分析」。
+          </p>
+          <p className="meta">
+            <Link href={valuationHref}>回到估值</Link>
+            <span className="faint"> · 改完假设不会自动覆盖当前报告，必须重跑</span>
+          </p>
+        </div>
+      </section>
+
+      {pendingRunId && (
+        <AnalysisProgress
+          runId={pendingRunId}
+          title={symbol}
+          onSettled={(run) => {
+            setBusy(false);
+            if (run.status !== "failed") setDoneRunId(run.run_id);
+          }}
+          action={
+            doneRunId ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => router.push(`/c/${encodeURIComponent(symbol)}?run_id=${doneRunId}`)}
+              >
+                查看总览
+              </button>
+            ) : null
+          }
+        />
+      )}
       {error && <p className="error">{error}</p>}
 
-      <label className="meta">
-        选择假设集{" "}
-        <select
-          value={activeId}
-          onChange={(e) => onSelect(e.target.value)}
-          style={{ marginLeft: "0.5rem" }}
-        >
-          {sets.map((s) => (
-            <option key={s.assumption_set_id} value={s.assumption_set_id}>
-              {s.label} ({s.kind}){s.readonly ? " · 系统" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+      {exitSets.length > 0 && (
+        <>
+          <div className="label">退出 PE</div>
+          <div className="price-chart__ranges assume-sets" role="tablist" aria-label="退出 PE 假设">
+            {exitSets.map((s) => (
+              <button
+                key={s.assumption_set_id}
+                type="button"
+                className={`price-chart__chip${s.assumption_set_id === activeId ? " is-on" : ""}`}
+                onClick={() => onSelect(s.assumption_set_id)}
+              >
+                {s.label}
+                {s.readonly ? " · 系统" : ""}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {dcfSets.length > 0 && (
+        <>
+          <div className="label">现金流折现</div>
+          <div className="price-chart__ranges assume-sets" role="tablist" aria-label="DCF 假设">
+            {dcfSets.map((s) => (
+              <button
+                key={s.assumption_set_id}
+                type="button"
+                className={`price-chart__chip${s.assumption_set_id === activeId ? " is-on" : ""}`}
+                onClick={() => onSelect(s.assumption_set_id)}
+              >
+                {s.label}
+                {s.readonly ? " · 系统" : ""}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-      <p className="meta" style={{ marginTop: "0.75rem" }}>
-        id: {draft.assumption_set_id} · kind: {draft.kind}
-        {draft.readonly ? " · 只读（请先复制）" : " · 可编辑"}
-        {draft.method_declaration ? ` · ${draft.method_declaration}` : ""}
-      </p>
-      <p className="meta">{draft.notes}</p>
+      <StatusCard
+        tone={draft.readonly ? "muted" : "green"}
+        kicker={kindLabel(draft.kind)}
+        title={draft.label}
+        pill={draft.readonly ? "只读" : "可改"}
+      >
+        {draft.readonly ? (
+          <p className="meta">{draft.notes || "系统默认假设。"}</p>
+        ) : (
+          <div className="assume-fields">
+            <label className="assume-field assume-field--wide">
+              <span>名称</span>
+              <input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+            </label>
+            <label className="assume-field assume-field--wide">
+              <span>备注</span>
+              <textarea value={draft.notes} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} />
+            </label>
+          </div>
+        )}
+        {draft.kind === "dcf" && (
+          <dl className="status-card__stats">
+            <div>
+              <dt>方法</dt>
+              <dd>{methodLabel(draft.method_declaration) || "自由现金流折现"}</dd>
+            </div>
+            <div>
+              <dt>预测年数</dt>
+              <dd>
+                {draft.readonly ? (
+                  draft.forecast_years ?? "—"
+                ) : (
+                  <input
+                    className="assume-num"
+                    type="number"
+                    min={1}
+                    max={15}
+                    value={draft.forecast_years ?? 5}
+                    onChange={(e) => setDraft({ ...draft, forecast_years: Number(e.target.value) })}
+                  />
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>税率</dt>
+              <dd>
+                <PctField
+                  value={draft.tax_rate}
+                  readonly={draft.readonly}
+                  onChange={(n) => setDraft({ ...draft, tax_rate: n ?? 0 })}
+                />
+              </dd>
+            </div>
+          </dl>
+        )}
+        {draft.kind === "exit_pe" && (
+          <p className="meta">价值 = 前瞻 EPS × 退出 PE。前瞻 EPS = 最近 EPS × (1 + 增速)。这不是完整 DCF。</p>
+        )}
+      </StatusCard>
 
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", margin: "1rem 0" }}>
-        <button className="btn" type="button" disabled={busy} onClick={onClone}>
+      <div className="assume-actions">
+        <button className="btn btn--ghost" type="button" disabled={busy} onClick={onClone}>
           复制为可编辑副本
         </button>
-        <button className="btn" type="button" disabled={busy || draft.readonly} onClick={onSave}>
+        <button className="btn btn--ghost" type="button" disabled={busy || draft.readonly} onClick={onSave}>
           保存
         </button>
         <button className="btn" type="button" disabled={busy} onClick={onRerun}>
           用此假设重新分析
         </button>
       </div>
+      {draft.readonly && <p className="meta">系统假设不能改数字，请先复制。</p>}
 
+      <h2 className="section-title">三情景</h2>
       <div className="table-wrap">
         <table>
           <thead>
@@ -158,78 +340,51 @@ export default function AssumptionsPage() {
               {draft.kind === "dcf" ? (
                 <>
                   <th>EBIT 利润率</th>
-                  <th>WACC</th>
-                  <th>永续 g</th>
-                  <th>CapEx/销售</th>
-                  <th>NWC/销售</th>
-                  <th>D&A/销售</th>
+                  <th>折现率</th>
+                  <th>永续增速</th>
+                  <th>资本开支/收入</th>
+                  <th>营运资本/收入</th>
+                  <th>折旧/收入</th>
                 </>
               ) : (
-                <th>退出 PE 规则</th>
+                <th>退出 PE</th>
               )}
             </tr>
           </thead>
           <tbody>
             {draft.scenarios.map((s, i) => (
-              <tr key={s.name}>
-                <td>{s.name}</td>
+              <tr key={s.name} className={s.name === "base" ? "self-row" : undefined}>
+                <td>{scenarioName(s.name)}</td>
                 <td>
-                  {draft.readonly ? (
-                    `${(s.growth * 100).toFixed(1)}%`
-                  ) : (
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={s.growth}
-                      onChange={(e) => updateScenario(i, "growth", Number(e.target.value))}
-                      style={{ width: "5rem" }}
-                    />
-                  )}
+                  <PctField
+                    value={s.growth}
+                    readonly={draft.readonly}
+                    onChange={(n) => updateScenario(i, "growth", n ?? 0)}
+                  />
                 </td>
                 {draft.kind === "dcf" ? (
                   <>
                     <td>
-                      {draft.readonly ? (
-                        s.ebit_margin != null ? `${(s.ebit_margin * 100).toFixed(1)}%` : "—"
-                      ) : (
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={s.ebit_margin ?? 0}
-                          onChange={(e) => updateScenario(i, "ebit_margin", Number(e.target.value))}
-                          style={{ width: "5rem" }}
-                        />
-                      )}
+                      <PctField
+                        value={s.ebit_margin}
+                        readonly={draft.readonly}
+                        onChange={(n) => updateScenario(i, "ebit_margin", n ?? 0)}
+                      />
                     </td>
                     <td>
-                      {draft.readonly ? (
-                        s.wacc != null ? `${(s.wacc * 100).toFixed(1)}%` : "—"
-                      ) : (
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={s.wacc ?? 0}
-                          onChange={(e) => updateScenario(i, "wacc", Number(e.target.value))}
-                          style={{ width: "5rem" }}
-                        />
-                      )}
+                      <PctField
+                        value={s.wacc}
+                        readonly={draft.readonly}
+                        onChange={(n) => updateScenario(i, "wacc", n ?? 0)}
+                      />
                     </td>
                     <td>
-                      {draft.readonly ? (
-                        s.terminal_growth != null
-                          ? `${(s.terminal_growth * 100).toFixed(1)}%`
-                          : "—"
-                      ) : (
-                        <input
-                          type="number"
-                          step="0.001"
-                          value={s.terminal_growth ?? 0}
-                          onChange={(e) =>
-                            updateScenario(i, "terminal_growth", Number(e.target.value))
-                          }
-                          style={{ width: "5rem" }}
-                        />
-                      )}
+                      <PctField
+                        value={s.terminal_growth}
+                        readonly={draft.readonly}
+                        step={0.1}
+                        onChange={(n) => updateScenario(i, "terminal_growth", n ?? 0)}
+                      />
                     </td>
                     {(
                       [
@@ -239,32 +394,42 @@ export default function AssumptionsPage() {
                       ] as const
                     ).map(([field, val]) => (
                       <td key={field}>
-                        {draft.readonly ? (
-                          val != null ? `${(val * 100).toFixed(1)}%` : "自动"
-                        ) : (
-                          <input
-                            type="number"
-                            step="0.01"
-                            placeholder="自动"
-                            value={val ?? ""}
-                            onChange={(e) => {
-                              const raw = e.target.value;
-                              updateScenario(i, field, raw === "" ? null : Number(raw))
-                            }}
-                            style={{ width: "4.5rem" }}
-                          />
-                        )}
+                        <PctField
+                          value={val}
+                          readonly={draft.readonly}
+                          nullable
+                          onChange={(n) => updateScenario(i, field, n)}
+                        />
                       </td>
                     ))}
                   </>
                 ) : (
-                  <td>{s.exit_pe_mode || "—"}</td>
+                  <td>
+                    {draft.readonly ? (
+                      exitPeLabel(s.exit_pe_mode)
+                    ) : (
+                      <select
+                        className="assume-select"
+                        value={s.exit_pe_mode || "median"}
+                        onChange={(e) => updateScenario(i, "exit_pe_mode", e.target.value)}
+                      >
+                        {EXIT_PE_MODES.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </td>
                 )}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {draft.kind === "dcf" && (
+        <p className="meta">资本开支、营运资本、折旧留空时，会按报表自动校准，不必手填。</p>
+      )}
     </div>
   );
 }

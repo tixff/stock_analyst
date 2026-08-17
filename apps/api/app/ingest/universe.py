@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from app.ingest.fixtures import KNOWN_COMPANIES, _clean_symbol_text, normalize_symbol
+from app.ingest.fixtures import KNOWN_COMPANIES, NAME_ALIASES, _clean_symbol_text, normalize_symbol
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +141,11 @@ _SEED_EXTRA: list[dict[str, Any]] = [
     {"symbol": "09988.HK", "name": "阿里巴巴-W", "exchange": "HK", "industry": "互联网"},
     {"symbol": "03690.HK", "name": "美团-W", "exchange": "HK", "industry": "互联网"},
     {"symbol": "01810.HK", "name": "小米集团-W", "exchange": "HK", "industry": "消费电子"},
+    {"symbol": "09999.HK", "name": "网易-S", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "09618.HK", "name": "京东集团-SW", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "09888.HK", "name": "百度集团-SW", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "01024.HK", "name": "快手-W", "exchange": "HK", "industry": "互联网"},
+    {"symbol": "09626.HK", "name": "哔哩哔哩-W", "exchange": "HK", "industry": "互联网"},
     {"symbol": "AAPL.US", "name": "Apple", "exchange": "US", "industry": "消费电子"},
     {"symbol": "HPQ.US", "name": "HP", "exchange": "US", "industry": "消费电子"},
     {"symbol": "DELL.US", "name": "Dell", "exchange": "US", "industry": "消费电子"},
@@ -151,6 +156,10 @@ _SEED_EXTRA: list[dict[str, Any]] = [
     {"symbol": "AMZN.US", "name": "Amazon", "exchange": "US", "industry": "互联网"},
     {"symbol": "META.US", "name": "Meta", "exchange": "US", "industry": "互联网"},
     {"symbol": "TSLA.US", "name": "Tesla", "exchange": "US", "industry": "汽车"},
+    {"symbol": "NTES.US", "name": "网易", "exchange": "US", "industry": "互联网"},
+    {"symbol": "JD.US", "name": "京东", "exchange": "US", "industry": "互联网"},
+    {"symbol": "BIDU.US", "name": "百度", "exchange": "US", "industry": "互联网"},
+    {"symbol": "BILI.US", "name": "哔哩哔哩", "exchange": "US", "industry": "互联网"},
 ]
 
 
@@ -254,6 +263,16 @@ def search_universe(q: str, limit: int = 20) -> list[dict[str, Any]]:
         else:
             continue
         scored.append((score, item))
+
+    alias_syms = NAME_ALIASES.get(q_lower) or NAME_ALIASES.get(q) or []
+    if alias_syms:
+        by_sym = {it["symbol"]: it for it in items}
+        seed_by = {it["symbol"]: it for it in _SEED_EXTRA}
+        known_by = {it["symbol"]: it for it in _from_known()}
+        for i, sym in enumerate(alias_syms):
+            row = by_sym.get(sym) or seed_by.get(sym) or known_by.get(sym)
+            if row:
+                scored.append((99 - i, row))
 
     scored.sort(key=lambda x: (-x[0], x[1]["symbol"]))
     # dedupe by symbol keeping best

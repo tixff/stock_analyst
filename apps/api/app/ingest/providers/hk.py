@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.ingest.adapters.akshare_hk import fetch_akshare_hk_financial
 from app.ingest.adapters.yfinance_fin import fetch_yfinance_financial
 from app.ingest.adapters.yfinance_mkt import fetch_yfinance_market
+from app.ingest.adapters.price_history import attach_synthetic_history
 from app.ingest.fixtures import HK_FIXTURE_MARKET, HK_FIXTURE_STATEMENTS, KNOWN_COMPANIES, normalize_symbol
 from app.ingest.tickers import currency_of
 
@@ -114,21 +115,24 @@ def load_hk_market_bundle(
         from app.ingest.adapters.canonical import empty_market_shell
 
         return empty_market_shell()
-    return {
-        "symbol": sym,
-        "as_of": m.get("as_of") or date.today().isoformat(),
-        "close": m.get("close"),
-        "pe_ttm": m.get("pe_ttm"),
-        "pb": m.get("pb"),
-        "eps": m.get("eps"),
-        "bps": m.get("bps"),
-        "market_cap": m.get("market_cap"),
-        "total_shares": m.get("total_shares"),
-        "pe_history": list(m.get("pe_history") or []),
-        "pb_history": list(m.get("pb_history") or []),
-        "missing_fields": [],
-        "sources": ["fixture_hk"],
-        "provider": "fixture_hk",
-        "currency": "HKD",
-        "provider_attempts": [{"name": "fixture_hk", "ok": True}],
-    }
+    return attach_synthetic_history(
+        {
+            "symbol": sym,
+            "as_of": m.get("as_of") or date.today().isoformat(),
+            "close": m.get("close"),
+            "pe_ttm": m.get("pe_ttm"),
+            "pb": m.get("pb"),
+            "eps": m.get("eps"),
+            "bps": m.get("bps"),
+            "market_cap": m.get("market_cap"),
+            "total_shares": m.get("total_shares"),
+            "pe_history": list(m.get("pe_history") or []),
+            "pb_history": list(m.get("pb_history") or []),
+            "missing_fields": [],
+            "sources": ["fixture_hk"],
+            "provider": "fixture_hk",
+            "currency": "HKD",
+            "provider_attempts": [{"name": "fixture_hk", "ok": True}],
+        },
+        sym,
+    )

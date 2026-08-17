@@ -132,6 +132,24 @@ KNOWN_COMPANIES: dict[str, dict[str, Any]] = {
         "is_financial": False,
         "market": "HK",
     },
+    "09999.HK": {
+        "name": "网易-S",
+        "exchange": "HK",
+        "industry": "互联网",
+        "industry_code": "hk_internet",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "HK",
+    },
+    "NTES.US": {
+        "name": "网易",
+        "exchange": "US",
+        "industry": "互联网",
+        "industry_code": "us_internet",
+        "list_status": "L",
+        "is_financial": False,
+        "market": "US",
+    },
     "AAPL.US": {
         "name": "Apple",
         "exchange": "US",
@@ -177,6 +195,21 @@ KNOWN_COMPANIES: dict[str, dict[str, Any]] = {
         "is_financial": False,
         "market": "US",
     },
+}
+
+
+# Chinese / English names that listed short names don't contain (Yahoo rejects CJK search).
+NAME_ALIASES: dict[str, list[str]] = {
+    "网易": ["09999.HK", "NTES.US"],
+    "netease": ["09999.HK", "NTES.US"],
+    "京东": ["09618.HK", "JD.US"],
+    "jd": ["09618.HK", "JD.US"],
+    "百度": ["09888.HK", "BIDU.US"],
+    "baidu": ["09888.HK", "BIDU.US"],
+    "快手": ["01024.HK"],
+    "哔哩哔哩": ["09626.HK", "BILI.US"],
+    "b站": ["09626.HK", "BILI.US"],
+    "bilibili": ["09626.HK", "BILI.US"],
 }
 
 
@@ -457,6 +490,9 @@ def normalize_symbol(raw: str) -> str:
         return f"{digits}.SZ"
     if digits and not ascii_letters and 1 <= len(digits) <= 5:
         return f"{digits.zfill(5)}.HK"
+    alias = NAME_ALIASES.get(q.lower()) or NAME_ALIASES.get(q)
+    if alias:
+        return alias[0]
     named = _known_name_symbol(q)
     if named:
         return named

@@ -230,6 +230,43 @@ def _chart_monthly_closes(ysym: str, *, range_: str = "2y") -> list[dict[str, An
     return out
 
 
+def _fetch_fred_dgs10() -> list[dict[str, Any]]:
+    """US 10Y Treasury (percent) from FRED public CSV — no API key."""
+    url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10"
+    try:
+        with httpx.Client(timeout=20.0, follow_redirects=True) as client:
+            resp = client.get(url, headers={"User-Agent": "Mozilla/5.0 stock-analyst-research"})
+            resp.raise_for_status()
+            text = resp.text
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("FRED DGS10 fetch failed: %s", exc)
+        return []
+    return parse_fred_dgs10_csv(text)
+
+
+def parse_fred_dgs10_csv(text: str) -> list[dict[str, Any]]:
+    """Monthly last observation, yield as a ratio (4.25 → 0.0425)."""
+    daily: list[tuple[str, float]] = []
+    for line in text.splitlines()[1:]:
+        parts = line.split(",")
+        if len(parts) < 2:
+            continue
+        ds, raw = parts[0].strip(), parts[1].strip()
+        if not ds or raw in {".", ""}:
+            continue
+        try:
+            val = float(raw)
+        except ValueError:
+            continue
+        if val > 1.0:
+            val = val / 100.0
+        daily.append((ds[:10], val))
+    monthly: dict[str, tuple[str, float]] = {}
+    for ds, val in daily:
+        monthly[ds[:7]] = (ds, val)
+    return [{"date": ds, "value": val} for ds, val in (monthly[k] for k in sorted(monthly))][-36:]
+
+
 def _fetch_yahoo_market_context(market: str) -> dict[str, Any] | None:
     if market == "US":
         bond_sym, idx_code, idx_name = "^TNX", "SPX", "S&P 500"
@@ -244,21 +281,63 @@ def _fetch_yahoo_market_context(market: str) -> dict[str, Any] | None:
         if val > 1:
             val = val / 100.0
         bond_hist.append({"date": row["date"], "value": val})
+    if not bond_hist:
+        bond_hist = _fetch_fred_dgs10()[-24:]
+        provider = "fred_dgs10"
+        sources = ["fred"]
+    else:
+        provider = "yahoo_chart_market_context"
+        sources = ["yahoo_chart"]
     bond_yield = bond_hist[-1]["value"] if bond_hist else None
     if bond_yield is None:
         return None
+    etf = "SPY" if market == "US" else "2800.HK"
+    index_pe, pe_hist = _index_pe_from_etf(etf)
     return {
         "as_of": date.today().isoformat(),
         "bond_yield_10y": bond_yield,
         "bond_yield_history": bond_hist,
         "index_code": idx_code,
         "index_name": idx_name,
-        "index_pe_ttm": None,
-        "index_pe_history": [],
+        "index_pe_ttm": index_pe,
+        "index_pe_history": pe_hist,
         "industry_pe_percentile": None,
-        "provider": "yahoo_chart_market_context",
-        "sources": ["yahoo_chart"],
+        "provider": provider,
+        "sources": sources + (["yahoo_etf_pe"] if index_pe is not None else []),
     }
+
+
+def _index_pe_from_etf(ysym: str) -> tuple[float | None, list[dict[str, Any]]]:
+    """ETF trailing PE + month-end price / TTM EPS as a PE path (not a vendor series)."""
+    try:
+        from app.ingest.adapters.yfinance_mkt import _quote_stats
+    except Exception:  # noqa: BLE001
+        return None, []
+    try:
+        stats = _quote_stats(ysym)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("index etf stats %s: %s", ysym, exc)
+        return None, []
+    pe = stats.get("pe")
+    eps = stats.get("eps")
+    monthly = _chart_monthly_closes(ysym, range_="5y")
+    hist: list[dict[str, Any]] = []
+    if eps:
+        try:
+            eps_f = float(eps)
+        except (TypeError, ValueError):
+            eps_f = None
+        if eps_f and eps_f > 0:
+            for row in monthly:
+                try:
+                    val = float(row["value"]) / eps_f
+                except (TypeError, ValueError, KeyError, ZeroDivisionError):
+                    continue
+                if 1 <= val <= 80:
+                    hist.append({"date": row["date"], "value": val})
+    if pe is None and hist:
+        pe = hist[-1]["value"]
+    return pe, hist[-36:]
 
 
 def load_market_context_bundle(

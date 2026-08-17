@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.ingest.adapters.canonical import to_float
+from app.ingest.adapters.price_history import bars_from_tushare_rows
 from app.ingest.fixtures import normalize_symbol
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ def fetch_tushare_market(symbol: str, token: str) -> dict[str, Any] | None:
         "total_shares": shares,
         "pe_history": pe_hist,
         "pb_history": pb_hist,
+        "price_history": bars_from_tushare_rows(rows),
         "provider": "tushare",
         "sources": ["tushare", "daily_basic"],
         "missing_fields": missing,

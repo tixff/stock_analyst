@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from app.ingest.adapters.chain import load_market_bundle as chain_load_market
+from app.ingest.adapters.price_history import attach_synthetic_history
 from app.ingest.fixtures import normalize_symbol
 
 FIXTURE_MARKET: dict[str, dict[str, Any]] = {
@@ -50,13 +51,16 @@ def fixture_market(symbol: str) -> dict[str, Any] | None:
     base = FIXTURE_MARKET.get(sym)
     if not base:
         return None
-    return {
-        **base,
-        "as_of": date.today().isoformat(),
-        "provider": "fixture",
-        "sources": ["fixture"],
-        "missing_fields": [],
-    }
+    return attach_synthetic_history(
+        {
+            **base,
+            "as_of": date.today().isoformat(),
+            "provider": "fixture",
+            "sources": ["fixture"],
+            "missing_fields": [],
+        },
+        sym,
+    )
 
 
 def fetch_akshare_market(symbol: str) -> dict[str, Any] | None:
