@@ -1,4 +1,30 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+/**
+ * Browser calls should stay on the page origin (`/v1/...`).
+ * Nginx (prod) and Next rewrites (dev) proxy that to FastAPI.
+ * Hitting `localhost:8000` from an iPhone is the phone itself → Safari "Load failed".
+ */
+function apiBase(): string {
+  const raw = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim().replace(/\/$/, "");
+  if (!raw) return "";
+  if (typeof window === "undefined") return raw;
+  let api: URL;
+  try {
+    api = new URL(raw, window.location.origin);
+  } catch {
+    return "";
+  }
+  const pageHost = window.location.hostname;
+  const pageIsLoopback = pageHost === "localhost" || pageHost === "127.0.0.1";
+  const apiIsLoopback = api.hostname === "localhost" || api.hostname === "127.0.0.1";
+  if (apiIsLoopback && !pageIsLoopback) return "";
+  if (api.hostname === pageHost) return "";
+  return raw;
+}
+
+function isNetworkFailure(err: unknown): boolean {
+  if (!(err instanceof TypeError)) return false;
+  return /load failed|failed to fetch|networkerror|aborted/i.test(err.message || "");
+}
 
 export type ClaimConfidence = "high" | "medium" | "low" | "insufficient_data";
 
@@ -450,14 +476,25 @@ export type AlertView = {
 };
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers || {}),
-    },
-    cache: "no-store",
-  });
+  const headers = new Headers(init?.headers);
+  if (init?.body && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}${path}`, {
+      ...init,
+      headers,
+      cache: "no-store",
+    });
+  } catch (err) {
+    if (isNetworkFailure(err)) {
+      throw new Error(
+        "接口连不上。手机请用与电脑相同的网址打开（不要用 localhost）；HTTPS 时请确认证书有效。"
+      );
+    }
+    throw err;
+  }
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`${res.status}: ${text}`);
