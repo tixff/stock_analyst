@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     sec_user_agent: str = "StockAnalyst/0.11 (local; research@example.com)"
     api_host: str = "0.0.0.0"
     api_port: int = 8000
+    # Browser origins allowed to call the API. Comma-separated.
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"

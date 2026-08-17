@@ -20,6 +20,7 @@ AI 股票投研 Web 平台（**A 股优先**，非金融实体企业）。
 - [`docs/Web架构.md`](docs/Web架构.md)
 - [`docs/数据来源与获取.md`](docs/数据来源与获取.md)
 - [`docs/本地部署.md`](docs/本地部署.md)
+- [`docs/云服务器部署.md`](docs/云服务器部署.md)
 
 ---
 
@@ -141,6 +142,8 @@ npm run dev
 
 - API 健康检查：http://localhost:8000/v1/health  
 - Web：http://localhost:3000  
+
+云主机（Nginx + systemd）：见 [`docs/云服务器部署.md`](docs/云服务器部署.md)。  
 
 数据源默认（可改 `.env`）：
 

@@ -313,6 +313,8 @@ apps/api (uvicorn) · worker (arq) · apps/web (next dev)
 
 ### 生产（建议起点）
 
+> 单机云主机落地步骤：见 `docs/云服务器部署.md`（Compose 基础设施 + systemd 跑 API/Worker/Web + Nginx）。
+
 ```text
            CDN
             │
