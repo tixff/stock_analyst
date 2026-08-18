@@ -1,0 +1,24 @@
+---
+description: Browser must call same-origin /v1; Chinese report UI; no fake empty states
+globs: apps/web/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Web (Next.js)
+
+Phone Safari “Load failed” happens when the browser calls `localhost:8000`. Keep API calls on the **page origin**.
+
+```ts
+// BAD — iPhone hits itself, not the Mac/VPS
+fetch("http://localhost:8000/v1/companies/search?q=600519")
+
+// GOOD — empty NEXT_PUBLIC_API_BASE_URL; Next rewrite (dev) or Nginx (prod)
+fetch("/v1/companies/search?q=600519")
+```
+
+- `NEXT_PUBLIC_API_BASE_URL` stays empty. Server-side proxy uses `API_INTERNAL_URL` (see `next.config.ts`).
+- Changing `NEXT_PUBLIC_*` requires a **rebuild** on the VPS, not only `systemctl restart`.
+- UI: Chinese labels, `zh-CN` number format, `—` for null. A 股 `¥`, 港股 `HK$`, 美股 `$`.
+- Ratios: percents vs multiples must not share one axis (流动比率 is `×`, margins are `%`).
+- Analysis stays on the current page when possible; do not bounce to `/runs/...` as the default UX.
+- Search queries: `600519`, `00700`, `AAPL` — do not wrap user input in extra quotes.

@@ -1,0 +1,15 @@
+---
+description: Scoring and narrative stay in engines; no buy/sell language; evidence over vibes
+globs: packages/engines/**/*.py
+alwaysApply: false
+---
+
+# Engines
+
+Program computes scores, valuation, risk, and observation. Templates/LLM only phrase evidence already in the payload.
+
+- Observation may **downgrade** on crowded market / rising rates / policy red / failed thesis; it must not upgrade a wait to a buy-like stance.
+- Incomplete coverage (no filing, no peers, no policy pack) → `partial_assessment` / hide Investment Score; do not fill gaps with averages.
+- Moat text requires annual-report evidence. Margin/ROE stability belongs under earnings persistence, not moat.
+- Scrub `BANNED_PHRASES` in `narrative_templates.py` (买入、卖出、强烈推荐、保证收益, …).
+- Assumptions: user edits percents (8 not 0.08). Changing assumptions does not rewrite the current report until they re-run.

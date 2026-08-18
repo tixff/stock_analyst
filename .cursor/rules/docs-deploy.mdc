@@ -1,0 +1,19 @@
+---
+description: Keep local/VPS deploy docs aligned with the topology that actually works
+globs: docs/**/*.md
+alwaysApply: false
+---
+
+# Docs
+
+Canonical runbooks: `docs/本地部署.md` (Compose + host processes) and `docs/云服务器部署.md` (Nginx + systemd).
+
+After a real deploy or outage, add the pitfall to §常见坑 instead of only telling the user in chat.
+
+Must stay true:
+
+- Public: only 80/443. Never publish 3000, 8000, 5432, 6379.
+- Nginx: `/` → `127.0.0.1:3000`, `/v1/` → `127.0.0.1:8000`. `NEXT_PUBLIC_API_BASE_URL` empty.
+- Prod compose overlay `docker-compose.prod.yml` uses `ports: !override` so Postgres is not bound twice / on `0.0.0.0`.
+- VPS update: `git pull` → `uv sync --extra data` → `npm run build` → `systemctl restart stock-api stock-worker stock-web`.
+- ≥2 vCPU / 4 GB; 1 GB cannot finish `next build`.

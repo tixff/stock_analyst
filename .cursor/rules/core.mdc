@@ -1,0 +1,16 @@
+---
+description: Product defaults — real data, Chinese UI, no stock tips, missing data stays empty
+alwaysApply: true
+---
+
+# Stock Analyst defaults
+
+This is a research tool, not a broker. Math lives in `packages/engines`; the LLM may explain evidence, never invent numbers or upgrade a conclusion.
+
+- User-facing copy is **Chinese**. Keep code identifiers in English.
+- Live data is the default. Do not set `USE_FIXTURE_DATA=true` or `ALLOW_FIXTURE_FALLBACK=true` to “make the page look full”.
+- Missing values render as `—` / 未覆盖. Do not fabricate peers, filings, or quotes.
+- Never write 买入 / 卖出 / 强烈推荐 / 保证收益. Use 观察 / 等待更好价格 / 回避直至风险解除.
+- Financials (banks, brokers) stay out of the analysis chain.
+- After a behavior or deploy change, update the matching file under `docs/` (especially `云服务器部署.md` / `本地部署.md`).
+- High-frequency ops: `.cursor/skills/` — restart-local, commit-and-push, deploy-aliyun, smoke-functional.

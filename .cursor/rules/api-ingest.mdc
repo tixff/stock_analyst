@@ -1,0 +1,18 @@
+---
+description: API entrypoint, worker, live provider chain, no silent fixture fallback
+globs: apps/api/**/*.py
+alwaysApply: false
+---
+
+# API and ingest
+
+- App entry is `app.main:app` (not `main:app`). Local: `--reload --host 0.0.0.0 --port 8000`. Prod: `127.0.0.1:8000`, no reload.
+- Worker: `uv run arq app.worker.WorkerSettings` from `apps/api`. ARQ does not hot-reload — restart the process after code changes. Analysis + watchlist cron need the worker; API-only falls back to inline if enabled.
+- `uv sync --extra data` is required for AkShare / yfinance / Tushare. Plain `uv sync` will not pull live vendors.
+- Default chains (skip Tushare when `TUSHARE_TOKEN` is empty):
+  - financials: `akshare_sina → akshare_em → tushare`
+  - market: `akshare_em → akshare_hist → tushare`
+  - filings: 巨潮 → 东财
+- Prefer adding a **fallback provider** over returning fixture data. Surface `provider` / `provider_attempts`; never hide `fixture_fallback`.
+- Normalize tickers (`600519.SH`, `00700.HK`, `AAPL.US`). Do not treat `apple` as `APPLE.US`.
+- Postgres in prod (`DATABASE_URL`); SQLite is local-only. API and worker must not share a SQLite file.
